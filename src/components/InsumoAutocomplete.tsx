@@ -187,7 +187,7 @@ export default function InsumoAutocomplete({
           <div className="border-b border-slate-100 bg-[#F8FAFC] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             {resultados.length} resultado{resultados.length === 1 ? "" : "s"} · ↑↓ para navegar · Enter para elegir
           </div>
-          <div ref={listRef} className="max-h-72 overflow-y-auto py-1">
+          <div ref={listRef} className="max-h-[28rem] overflow-y-auto py-1">
             {resultados.length === 0 ? (
               <div className="px-4 py-5 text-center text-sm text-slate-400">
                 Sin resultados para &quot;{q}&quot;
@@ -211,7 +211,7 @@ export default function InsumoAutocomplete({
                     }
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-ink">{item.articulo}</div>
+                      <div className="whitespace-normal break-words text-sm font-semibold text-ink">{item.articulo}</div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                         {item.tipo_item === "subreceta" && (
                           <span className="chip chip-warning !px-1.5 !py-0.5 !text-[9px]">subreceta</span>
