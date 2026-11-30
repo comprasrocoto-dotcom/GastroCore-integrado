@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export type ItemOpt = {
   id: string;
@@ -34,6 +35,12 @@ function money(n: number): string {
  * Filtra en tiempo real por nombre/referencia, insensible a
  * mayúsculas/tildes. Navegación por teclado (flechas, Enter, Escape, Tab).
  * No consulta la base por cada tecla: usa un índice en memoria.
+ *
+ * El listado de resultados se pinta con un portal a document.body (en vez
+ * de quedar anidado dentro del recuadro del buscador). Así no queda
+ * recortado cuando el buscador vive dentro de una tabla con scroll propio
+ * (ej. la tabla de Ingredientes de una receta/subreceta), que de otra forma
+ * le cortaría la altura al listado.
  */
 export default function InsumoAutocomplete({
   value,
@@ -54,9 +61,11 @@ export default function InsumoAutocomplete({
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [dupWarn, setDupWarn] = useState("");
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const index = useMemo(
     () =>
@@ -94,9 +103,19 @@ export default function InsumoAutocomplete({
     setActive(0);
   }, [q, open]);
 
+  function actualizarCoords() {
+    const r = boxRef.current?.getBoundingClientRect();
+    if (r) {
+      setCoords({ top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX, width: r.width });
+    }
+  }
+
   useEffect(() => {
     function onDoc(e: MouseEvent) {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      const dentroCaja = boxRef.current && boxRef.current.contains(t);
+      const dentroLista = dropdownRef.current && dropdownRef.current.contains(t);
+      if (!dentroCaja && !dentroLista) {
         setOpen(false);
         setDupWarn("");
       }
@@ -106,12 +125,26 @@ export default function InsumoAutocomplete({
   }, []);
 
   useEffect(() => {
+    if (!open) return;
+    function onScrollOrResize() {
+      actualizarCoords();
+    }
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open || !listRef.current) return;
     const el = listRef.current.querySelector<HTMLElement>('[data-active="true"]');
     if (el) el.scrollIntoView({ block: "nearest" });
   }, [active, open, resultados.length]);
 
   function abrir() {
+    actualizarCoords();
     setOpen(true);
     setDupWarn("");
     setQ("");
@@ -182,60 +215,67 @@ export default function InsumoAutocomplete({
         </div>
       ) : null}
 
-      {open && !dupWarn ? (
-        <div className="absolute z-[999] mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5">
-          <div className="border-b border-slate-100 bg-[#F8FAFC] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {resultados.length} resultado{resultados.length === 1 ? "" : "s"} · ↑↓ para navegar · Enter para elegir
-          </div>
-          <div ref={listRef} className="max-h-[28rem] overflow-y-auto py-1">
-            {resultados.length === 0 ? (
-              <div className="px-4 py-5 text-center text-sm text-slate-400">
-                Sin resultados para &quot;{q}&quot;
+      {open && !dupWarn && coords
+        ? createPortal(
+            <div
+              ref={dropdownRef}
+              style={{ position: "absolute", top: coords.top, left: coords.left, width: coords.width }}
+              className="z-[999] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5"
+            >
+              <div className="border-b border-slate-100 bg-[#F8FAFC] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {resultados.length} resultado{resultados.length === 1 ? "" : "s"} · ↑↓ para navegar · Enter para elegir
               </div>
-            ) : (
-              resultados.map((item, idx) => {
-                const dup = existingIds.includes(item.id) && item.id !== value;
-                return (
-                  <div
-                    key={item.id}
-                    data-active={idx === active}
-                    onMouseEnter={() => setActive(idx)}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      elegir(item);
-                    }}
-                    className={
-                      "flex cursor-pointer items-center justify-between gap-3 border-l-2 px-3 py-2 transition-colors " +
-                      (idx === active ? "border-[#1E3A5F] bg-[#EFF6FF]" : "border-transparent hover:bg-slate-50") +
-                      (dup ? " opacity-45" : "")
-                    }
-                  >
-                    <div className="min-w-0">
-                      <div className="whitespace-normal break-words text-sm font-semibold text-ink">{item.articulo}</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                        {item.tipo_item === "subreceta" && (
-                          <span className="chip chip-warning !px-1.5 !py-0.5 !text-[9px]">subreceta</span>
-                        )}
-                        {item.referencia && (
-                          <span className="rounded bg-slate-100 px-1.5 py-px font-mono text-[10px] text-slate-500">
-                            {item.referencia}
-                          </span>
-                        )}
-                        {item.subfamilia && <span>{item.subfamilia}</span>}
-                        {dup && <span className="font-medium text-amber-600">· ya en la receta</span>}
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono text-sm font-semibold text-[#1E3A5F]">{money(item.coste)}</div>
-                      <div className="text-[10px] uppercase text-slate-400">por {item.unidad || "unidad"}</div>
-                    </div>
+              <div ref={listRef} className="max-h-[28rem] overflow-y-auto py-1">
+                {resultados.length === 0 ? (
+                  <div className="px-4 py-5 text-center text-sm text-slate-400">
+                    Sin resultados para &quot;{q}&quot;
                   </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      ) : null}
+                ) : (
+                  resultados.map((item, idx) => {
+                    const dup = existingIds.includes(item.id) && item.id !== value;
+                    return (
+                      <div
+                        key={item.id}
+                        data-active={idx === active}
+                        onMouseEnter={() => setActive(idx)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          elegir(item);
+                        }}
+                        className={
+                          "flex cursor-pointer items-center justify-between gap-3 border-l-2 px-3 py-2 transition-colors " +
+                          (idx === active ? "border-[#1E3A5F] bg-[#EFF6FF]" : "border-transparent hover:bg-slate-50") +
+                          (dup ? " opacity-45" : "")
+                        }
+                      >
+                        <div className="min-w-0">
+                          <div className="whitespace-normal break-words text-sm font-semibold text-ink">{item.articulo}</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                            {item.tipo_item === "subreceta" && (
+                              <span className="chip chip-warning !px-1.5 !py-0.5 !text-[9px]">subreceta</span>
+                            )}
+                            {item.referencia && (
+                              <span className="rounded bg-slate-100 px-1.5 py-px font-mono text-[10px] text-slate-500">
+                                {item.referencia}
+                              </span>
+                            )}
+                            {item.subfamilia && <span>{item.subfamilia}</span>}
+                            {dup && <span className="font-medium text-amber-600">· ya en la receta</span>}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-mono text-sm font-semibold text-[#1E3A5F]">{money(item.coste)}</div>
+                          <div className="text-[10px] uppercase text-slate-400">por {item.unidad || "unidad"}</div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }
