@@ -372,21 +372,31 @@ export default async function PanelEjecutivoPage({
           style={{ borderColor: "var(--line)" }}
         >
           <p className="text-sm font-bold">📋 Detalle por receta</p>
-          <form className="flex items-center gap-2" method="get">
-            <input type="hidden" name="sede" value={sedeActiva.id} />
-            {familiaFiltro && <input type="hidden" name="familia" value={familiaFiltro} />}
-            <label className="text-xs" style={{ color: "var(--muted)" }}>Estado</label>
-            <select
-              name="estado"
-              defaultValue={estadoFiltro}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+          <div className="flex flex-wrap items-center gap-2">
+            <form className="flex items-center gap-2" method="get">
+              <input type="hidden" name="sede" value={sedeActiva.id} />
+              {familiaFiltro && <input type="hidden" name="familia" value={familiaFiltro} />}
+              <label className="text-xs" style={{ color: "var(--muted)" }}>Estado</label>
+              <select
+                name="estado"
+                defaultValue={estadoFiltro}
+                className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+              >
+                <option value="activos">Activos</option>
+                <option value="inactivos">Inactivos</option>
+                <option value="todos">Todos</option>
+              </select>
+              <button type="submit" className="btn-secondary">Filtrar</button>
+            </form>
+            <a
+              href={`/panel/exportar/descargar?sede=${sedeActiva.id}${
+                familiaFiltro ? `&familia=${encodeURIComponent(familiaFiltro)}` : ""
+              }&estado=${estadoFiltro}`}
+              className="btn-secondary"
             >
-              <option value="activos">Activos</option>
-              <option value="inactivos">Inactivos</option>
-              <option value="todos">Todos</option>
-            </select>
-            <button type="submit" className="btn-secondary">Filtrar</button>
-          </form>
+              Descargar Excel
+            </a>
+          </div>
         </div>
         <PanelDetalleTabla
           filas={filasDetalle}
