@@ -67,6 +67,7 @@ export async function generarExcelPanelDetalle(datos: {
   sh.mergeCells(filaTitulo.number, 1, filaTitulo.number, 10);
   filaTitulo.getCell(1).font = { bold: true, size: 18, color: { argb: AZUL } };
   filaTitulo.height = 26;
+  
   const filaSubtitulo = sh.addRow(["Panel Ejecutivo — Detalle por receta"]);
   sh.mergeCells(filaSubtitulo.number, 1, filaSubtitulo.number, 10);
   filaSubtitulo.getCell(1).font = { size: 12, color: { argb: GRIS_SUBTITULO } };
@@ -109,6 +110,7 @@ export async function generarExcelPanelDetalle(datos: {
     celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GRIS_ENCABEZADO } };
   });
   filaEncabezado.height = 20;
+  
   filas.forEach((f, idx) => {
     const precioSugerido = Math.round(f.precioSugeridoPanel);
     const foodCostActualResult = f.precioReal ? foodCost(f.costoPorcion, f.precioReal, f.iva) : "";
