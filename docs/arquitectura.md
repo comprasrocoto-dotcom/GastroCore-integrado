@@ -2165,3 +2165,25 @@ corrigió a "san-agustin", igual que las demás marcas, solo por prolijidad
 (no afectaba nada visible).
 
 Archivo tocado: `src/app/(protegido)/marcas/actions.ts`.
+
+## Botón para descargar en Excel el "Detalle por receta" del Panel (30/11)
+
+Mariluz pidió poder descargar la tabla "Detalle por receta" del Panel
+Ejecutivo, para poder ajustar el precio sugerido en Excel y ver cómo
+cambian el Food Cost resultante y la Utilidad sin tener que volver a
+entrar al sistema.
+
+**La solución.** Al lado del filtro de Estado, arriba de la tabla
+"Detalle por receta", ahora hay un botón "Descargar Excel". Descarga un
+archivo `.xlsx` con la misma lista que se ve en pantalla (mismo filtro de
+Familia y de Estado activos, mismo orden por Food Cost), pero con una
+diferencia clave: las columnas "Food Cost resultante" y "Utilidad" no son
+números fijos, son fórmulas de Excel que miran la columna "Precio
+sugerido". Si Mariluz cambia ese precio en el Excel, esas dos columnas se
+recalculan solas, con la misma fórmula que usa el sistema
+(`lib/costeo.ts`) — nada se inventó aparte.
+
+Archivos nuevos: `src/lib/excel/panelDetalle.ts` (arma el archivo Excel),
+`src/app/(protegido)/panel/exportar/descargar/route.ts` (la ruta que se
+descarga al apretar el botón).
+Archivo tocado: `src/app/(protegido)/panel/page.tsx` (agrega el botón).
