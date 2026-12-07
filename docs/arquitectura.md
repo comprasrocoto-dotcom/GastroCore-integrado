@@ -2187,3 +2187,53 @@ Archivos nuevos: `src/lib/excel/panelDetalle.ts` (arma el archivo Excel),
 `src/app/(protegido)/panel/exportar/descargar/route.ts` (la ruta que se
 descarga al apretar el botón).
 Archivo tocado: `src/app/(protegido)/panel/page.tsx` (agrega el botón).
+
+## Módulo nuevo: Fabricaciones (07/12)
+
+Mariluz pidió un módulo nuevo para registrar, cada vez que en cocina se
+prepara una subreceta, cuánto se preparó en total y cuánto se usó
+*realmente* de cada ingrediente (que no siempre coincide con lo que dice
+la receta en teoría, por la merma normal de cocinar). Es el equivalente
+al "Registro de Recetas" que existía en el sistema viejo de Apps
+Script/Google Sheets, pero ahora las subrecetas quedan disponibles para
+fabricar automáticamente apenas se crean en el módulo de Subrecetas — no
+hay que darlas de alta dos veces.
+
+Se confirmó con Mariluz antes de programar que:
+
+- Es solo un registro histórico — no descuenta stock ni afecta ningún
+  otro cálculo del sistema (ni costeo, ni Panel Ejecutivo).
+- El "responsable" de cada fabricación es siempre el usuario que tiene la
+  sesión iniciada (no un campo de texto libre como en el sistema viejo),
+  para que quede un registro confiable de quién hizo cada una.
+- La pantalla es visible para cualquier usuario al que se le habilite el
+  módulo "Fabricaciones" desde Usuarios/Roles, igual que el resto de los
+  módulos del sistema.
+- Mismo estilo visual y mismos filtros (fecha, subreceta, responsable)
+  que tenía el "Registro de Recetas" viejo.
+
+**Cómo se usa.** Desde el menú, "Fabricaciones" muestra el historial
+completo (con los tres filtros de siempre) y un botón "+ Nueva
+fabricación". Ahí se elige qué subreceta se preparó — autocompletar igual
+al que ya se usa en otras pantallas —, el sistema trae automáticamente la
+receta teórica de esa subreceta (ingrediente por ingrediente, con la
+cantidad que dice la receta), y se completa cuánto se preparó en total y
+cuánto se usó realmente de cada ingrediente. Al guardar, queda un registro
+con fecha, responsable y el detalle completo, que se puede volver a ver o
+descargar en PDF (mismo diseño que los PDF de Recetas/Subrecetas, sin
+columnas de costo porque esto es un registro de producción, no de
+costeo).
+
+Archivos nuevos: `src/lib/data/fabricaciones.ts` (consultas a la base de
+datos), `src/components/SubrecetaAutocomplete.tsx` (buscador reusable),
+`src/app/(protegido)/fabricaciones/page.tsx` (historial con filtros),
+`src/app/(protegido)/fabricaciones/nueva/page.tsx` y `FabricacionForm.tsx`
+(formulario de carga), `src/app/(protegido)/fabricaciones/actions.ts`
+(guarda el registro), `src/app/(protegido)/fabricaciones/[id]/page.tsx`
+(detalle de solo lectura) y su ruta de PDF (`[id]/pdf/route.ts` +
+`src/lib/pdf/fabricacion.ts`).
+Archivos tocados: `src/lib/auth/modulos.ts`, `src/components/IconosNav.tsx`
+y `src/components/HeaderProtegido.tsx` (agregan el módulo al menú),
+`usuarios/CrearUsuarioForm.tsx`, `usuarios/EditarUsuarioForm.tsx` y
+`configuracion/RolesPermisos.tsx` (agregan la etiqueta "Fabricaciones" a
+la lista de módulos que se pueden habilitar por usuario/rol).
