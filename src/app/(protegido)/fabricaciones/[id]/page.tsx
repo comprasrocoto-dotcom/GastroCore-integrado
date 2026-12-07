@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
+import { obtenerFabricacion } from "@/lib/data/fabricaciones";
+
+const fecha = (iso: string) =>
+  new Date(iso).toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" });
+
+/**
+ * Detalle de una fabricación — solo lectura, igual que "Ver" en el
+ * "Registro de Recetas" viejo: compara, ingrediente por ingrediente, lo
+ * que la receta decía en teoría contra lo que realmente se usó.
+ */
+export default async function FabricacionDetallePage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const usuario = await getUsuarioActual();
+  if (!usuario) return null;
+
+  if (!tieneModulo(usuario, "fabricaciones")) {
+    return (
+      <p style={{ color: "var(--muted)" }}>
+        No tenés permiso para ver esta pantalla.
+      </p>
+    );
+  }
+
+  const fabricacion = await obtenerFabricacion(params.id);
+  if (!fabricacion) notFound();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="eyebrow">
+          <Link href={`/fabricaciones?sede=${fabricacion.sede_id}`} className="hover:underline">
+            Fabricaciones
+          </Link>{" "}
+          / {fabricacion.subreceta_nombre}
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold">{fabricacion.subreceta_nombre}</h1>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href={`/fabricaciones?sede=${fabricacion.sede_id}`} className="btn-secondary">
+            Volver
+          </Link>
+          <a
+            href={`/fabricaciones/${fabricacion.id}/pdf`}
+            className="btn-secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ⬇ Descargar PDF
+          </a>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-4">
+          <p className="eyebrow">Cantidad preparada</p>
+          <p className="mt-1 text-lg font-semibold fin-value">
+            {fabricacion.cantidad_preparada} {fabricacion.unidad_codigo ?? ""}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Rendimiento teórico</p>
+          <p className="mt-1 text-lg font-semibold fin-value">
+            {fabricacion.rendimiento_teorico ?? "—"} {fabricacion.unidad_codigo ?? ""}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Responsable</p>
+          <p className="mt-1 text-sm font-medium">{fabricacion.responsable_nombre}</p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Fecha</p>
+          <p className="mt-1 text-sm font-medium">{fecha(fabricacion.fecha)}</p>
+        </div>
+      </div>
+
+      {fabricacion.observacion && (
+        <div className="card p-4">
+          <p className="eyebrow">Observación</p>
+          <p className="mt-1 text-sm">{fabricacion.observacion}</p>
+        </div>
+      )}
+
+      <section className="card overflow-hidden">
+        <div
+          className="flex items-center justify-between border-b px-4 py-3"
+          style={{ borderColor: "var(--line)" }}
+        >
+          <p className="text-sm font-semibold">Ingredientes ({fabricacion.ingredientes.length})</p>
+        </div>
+        <div className="erp-scroll">
+          <table className="erp-table">
+            <thead>
+              <tr>
+                <th>Artículo</th>
+                <th>Unidad</th>
+                <th className="text-right">Cantidad teórica</th>
+                <th className="text-right">Cantidad real usada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fabricacion.ingredientes.map((i, idx) => (
+                <tr key={idx}>
+                  <td className="font-medium">{i.nombre_item}</td>
+                  <td style={{ color: "var(--muted)" }}>{i.unidad_codigo ?? "—"}</td>
+                  <td className="whitespace-nowrap text-right font-mono text-xs text-slate-600">
+                    {i.cantidad_teorica}
+                  </td>
+                  <td className="text-right fin-value">{i.cantidad_real}</td>
+                </tr>
+              ))}
+              {fabricacion.ingredientes.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                    Esta fabricación no tiene ingredientes registrados.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
