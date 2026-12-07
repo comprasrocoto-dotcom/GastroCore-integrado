@@ -87,6 +87,19 @@ export function IconoRecetario(props: IconoProps) {
   );
 }
 
+/** Fabricaciones — olla (registro de producción de subrecetas). */
+export function IconoFabricaciones(props: IconoProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 11h16v3.5A5.5 5.5 0 0 1 14.5 20h-5A5.5 5.5 0 0 1 4 14.5V11Z" />
+      <path d="M2 11h20" />
+      <path d="M7 11V7.5A1.5 1.5 0 0 1 8.5 6" />
+      <path d="M17 11V7.5A1.5 1.5 0 0 0 15.5 6" />
+      <path d="M12 6V4" />
+    </svg>
+  );
+}
+
 /** Marcas — etiqueta (marcas y sedes). */
 export function IconoMarcas(props: IconoProps) {
   return (
