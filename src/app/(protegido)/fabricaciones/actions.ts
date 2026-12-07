@@ -1,0 +1,78 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getUsuarioActual } from "@/lib/auth/usuario-actual";
+import { crearFabricacionConIngredientes, type LineaFabricacion } from "@/lib/data/fabricaciones";
+
+export type EstadoFabricacion = { error: string | null };
+
+function parsearLineas(formData: FormData): LineaFabricacion[] | null {
+  try {
+    const crudo = JSON.parse(String(formData.get("ingredientes_json") ?? "[]"));
+    if (!Array.isArray(crudo)) return [];
+    return crudo.map((l) => ({
+      tipoItem: l.tipoItem === "subreceta" ? "subreceta" : "insumo",
+      insumoId: l.tipoItem === "subreceta" ? null : l.insumoId ? String(l.insumoId) : null,
+      subrecetaId: l.tipoItem === "subreceta" ? (l.subrecetaId ? String(l.subrecetaId) : null) : null,
+      nombreItem: String(l.nombreItem ?? "—"),
+      unidadCodigo: l.unidadCodigo ? String(l.unidadCodigo) : null,
+      cantidadTeorica: Number(l.cantidadTeorica) || 0,
+      cantidadReal: Number(l.cantidadReal) || 0,
+      orden: Number(l.orden) || 0,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Registra una fabricación (encabezado + detalle de ingredientes) — la usa
+ * "Nueva fabricación" (FabricacionForm). El "responsable" se toma del
+ * usuario que tiene la sesión iniciada, nunca de un campo que mande el
+ * navegador (confirmado con Mariluz el 07/12: no es un campo de texto
+ * libre como en el sistema viejo).
+ */
+export async function crearFabricacion(
+  _estadoPrevio: EstadoFabricacion,
+  formData: FormData
+): Promise<EstadoFabricacion> {
+  const usuario = await getUsuarioActual();
+  if (!usuario) {
+    return { error: "Tu sesión expiró. Volvé a iniciar sesión e intentá de nuevo." };
+  }
+
+  const sedeId = String(formData.get("sede_id") ?? "");
+  const subrecetaId = String(formData.get("subreceta_id") ?? "");
+  const cantidadPreparada = Number(formData.get("cantidad_preparada") ?? NaN);
+
+  if (!sedeId || !subrecetaId) {
+    return { error: "Elegí qué subreceta se preparó." };
+  }
+  if (!Number.isFinite(cantidadPreparada) || cantidadPreparada <= 0) {
+    return { error: "Ingresá la cantidad total que se preparó." };
+  }
+
+  const lineas = parsearLineas(formData);
+  if (lineas === null) {
+    return { error: "No se pudo leer el detalle de ingredientes." };
+  }
+
+  const resultado = await crearFabricacionConIngredientes({
+    sedeId,
+    subrecetaId,
+    usuarioId: usuario.id,
+    cantidadPreparada,
+    unidadCodigo: String(formData.get("unidad_codigo") ?? "") || null,
+    rendimientoTeorico: Number(formData.get("rendimiento_teorico") ?? 0) || null,
+    observacion: String(formData.get("observacion") ?? "").trim() || null,
+    lineas,
+  });
+
+  if ("error" in resultado) {
+    return { error: resultado.error };
+  }
+
+  revalidatePath("/fabricaciones");
+  redirect(`/fabricaciones/${resultado.id}?sede=${sedeId}`);
+}
