@@ -13,6 +13,7 @@ import {
   IconoFamilias,
   IconoConfiguracion,
   IconoRecetario,
+  IconoFabricaciones,
   IconoMarcas,
   IconoUsuarios,
   IconoManual,
@@ -50,6 +51,12 @@ import { logout } from "@/app/login/actions";
  * Admin multi-marca — no están en este array fijo porque solo deben
  * aparecer para ese rol; se agregan condicionalmente más abajo.
  *
+ * "Fabricaciones" (07/12) es un módulo propio de Gastro Central, sin
+ * equivalente directo en el GastroCore real — reemplaza al "Registro de
+ * Recetas" que corría aparte en Apps Script/Google Sheets. Se deja al
+ * final de todo, después de "Recetario", por la misma razón que ese: no
+ * tiene equivalente en el sistema viejo.
+ *
  * Desde el 26/10, cada usuario puede tener una lista de módulos
  * permitidos (`usuarios.modulos`, ver "Usuarios") — si la tiene, acá se
  * filtra para no mostrar ni un link a lo que no puede ver. La pantalla
@@ -64,6 +71,7 @@ const NAV = [
   { href: "/configuracion", label: "Configuración", Icono: IconoConfiguracion },
   { href: "/manual", label: "Manual", Icono: IconoManual },
   { href: "/recetario", label: "Recetario", Icono: IconoRecetario },
+  { href: "/fabricaciones", label: "Fabricaciones", Icono: IconoFabricaciones },
 ];
 
 const NAV_MAESTRO = [
