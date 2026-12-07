@@ -16,5 +16,6 @@ export const MODULOS_DISPONIBLES = [
   "configuracion",
   "manual",
   "recetario",
+  "fabricaciones",
 ] as const;
 export type Modulo = (typeof MODULOS_DISPONIBLES)[number];
