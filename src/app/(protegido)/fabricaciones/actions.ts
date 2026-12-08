@@ -2,8 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUsuarioActual } from "@/lib/auth/usuario-actual";
-import { crearFabricacionConIngredientes, type LineaFabricacion } from "@/lib/data/fabricaciones";
+import { getUsuarioActual, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
+import {
+  crearFabricacionConIngredientes,
+  eliminarFabricacion as eliminarFabricacionDB,
+  type LineaFabricacion,
+} from "@/lib/data/fabricaciones";
 
 export type EstadoFabricacion = { error: string | null };
 
@@ -53,6 +57,11 @@ export async function crearFabricacion(
     return { error: "Ingresá la cantidad total que se preparó." };
   }
 
+  const observacion = String(formData.get("observacion") ?? "").trim();
+  if (!observacion) {
+    return { error: "La observación es obligatoria: contá cómo salió la preparación." };
+  }
+
   const lineas = parsearLineas(formData);
   if (lineas === null) {
     return { error: "No se pudo leer el detalle de ingredientes." };
@@ -65,7 +74,7 @@ export async function crearFabricacion(
     cantidadPreparada,
     unidadCodigo: String(formData.get("unidad_codigo") ?? "") || null,
     rendimientoTeorico: Number(formData.get("rendimiento_teorico") ?? 0) || null,
-    observacion: String(formData.get("observacion") ?? "").trim() || null,
+    observacion,
     lineas,
   });
 
@@ -75,4 +84,29 @@ export async function crearFabricacion(
 
   revalidatePath("/fabricaciones");
   redirect(`/fabricaciones/${resultado.id}?sede=${sedeId}`);
+}
+
+/**
+ * Elimina un registro de fabricación — solo Admin y Chef pueden hacerlo
+ * (confirmado con Mariluz el 07/12, ver `puedeEliminarFabricaciones`). La
+ * usa `BotonEliminarFabricacion` tanto desde el historial como desde el
+ * detalle de una fabricación.
+ */
+export async function eliminarFabricacionAction(formData: FormData) {
+  const usuario = await getUsuarioActual();
+  if (!usuario || !puedeEliminarFabricaciones(usuario)) {
+    throw new Error("No tenés permiso para eliminar fabricaciones.");
+  }
+
+  const id = String(formData.get("id") ?? "");
+  const sedeId = String(formData.get("sede_id") ?? "");
+  if (!id) return;
+
+  const resultado = await eliminarFabricacionDB(id);
+  if ("error" in resultado) {
+    throw new Error(resultado.error);
+  }
+
+  revalidatePath("/fabricaciones");
+  redirect(sedeId ? `/fabricaciones?sede=${sedeId}` : "/fabricaciones");
 }
