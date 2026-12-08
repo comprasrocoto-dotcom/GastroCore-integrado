@@ -287,18 +287,28 @@ export type EstadisticaSubreceta = {
   subreceta_id: string;
   subreceta_nombre: string;
   ingredientes: EstadisticaIngrediente[];
+  desviacion_pct: number;
+  veces_fabricada: number;
   tieneAlerta: boolean;
 };
 
 /**
  * Estadística "real vs. teórico" por receta (07/12, a pedido de Mariluz:
  * detectar si el consumo de alguna receta se está incrementando respecto
- * a lo que dice el recetario). Por cada subreceta que ya se fabricó al
- * menos una vez, promedia —ingrediente por ingrediente, a través de TODAS
- * sus fabricaciones— la cantidad teórica contra la cantidad real
- * registrada, y marca con `alerta` los que superan el margen de
- * tolerancia (confirmado con Mariluz: solo se marca si el desvío supera
- * ese margen, para no alertar por la merma normal de cocina).
+ * a lo que dice el recetario; ajustado el 08/12 para que la pantalla
+ * ordene y marque por RECETA, no por insumo suelto — a pedido de Mariluz,
+ * siguiendo el mismo criterio que la pestaña "Recetas" del sistema viejo
+ * de Apps Script). Por cada subreceta que ya se fabricó al menos una vez,
+ * promedia —ingrediente por ingrediente, a través de TODAS sus
+ * fabricaciones— la cantidad teórica contra la cantidad real registrada;
+ * `desviacion_pct` es el PROMEDIO SIMPLE de esos desvíos por ingrediente
+ * (un número por receta, para poder ordenarlas de peor a mejor), y se
+ * marca con `alerta`/`tieneAlerta` cuando ese promedio supera el margen de
+ * tolerancia (confirmado con Mariluz: no se marca cualquier desvío, solo
+ * el que supera ese margen, para no alertar por la merma normal de
+ * cocina). El detalle ingrediente por ingrediente sigue disponible en
+ * `ingredientes`, para quien quiera ver qué insumo específico está
+ * empujando el desvío de la receta.
  */
 export async function listarEstadisticaConsumo(
   sedeId: string,
@@ -308,7 +318,7 @@ export async function listarEstadisticaConsumo(
   const { data, error } = await supabase
     .from("fabricaciones_ingredientes")
     .select(
-      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(subreceta_id, sede_id, subrecetas(nombre))"
+      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(id, subreceta_id, sede_id, subrecetas(nombre))"
     )
     .eq("fabricaciones.sede_id", sedeId);
 
@@ -321,10 +331,14 @@ export async function listarEstadisticaConsumo(
     sumaReal: number;
     n: number;
   };
-  const porSubreceta = new Map<string, { nombre: string; porIngrediente: Map<string, Acumulado> }>();
+  const porSubreceta = new Map<
+    string,
+    { nombre: string; porIngrediente: Map<string, Acumulado>; fabricacionIds: Set<string> }
+  >();
 
   for (const fila of data) {
     const fab = fila.fabricaciones as unknown as {
+      id: string;
       subreceta_id: string;
       subrecetas: { nombre: string } | null;
     };
@@ -334,9 +348,11 @@ export async function listarEstadisticaConsumo(
       porSubreceta.set(fab.subreceta_id, {
         nombre: fab.subrecetas?.nombre ?? "—",
         porIngrediente: new Map(),
+        fabricacionIds: new Set(),
       });
     }
     const grupo = porSubreceta.get(fab.subreceta_id)!;
+    if (fab.id) grupo.fabricacionIds.add(fab.id);
 
     const clave = `${fila.nombre_item}|${fila.unidad_codigo ?? ""}`;
     if (!grupo.porIngrediente.has(clave)) {
@@ -373,16 +389,26 @@ export async function listarEstadisticaConsumo(
       });
     }
     ingredientes.sort((a, b) => b.desviacion_pct - a.desviacion_pct);
+
+    const desviacionPromedio =
+      ingredientes.length > 0
+        ? ingredientes.reduce((acc, i) => acc + i.desviacion_pct, 0) / ingredientes.length
+        : 0;
+
     resultado.push({
       subreceta_id: subrecetaId,
       subreceta_nombre: grupo.nombre,
       ingredientes,
-      tieneAlerta: ingredientes.some((i) => i.alerta),
+      desviacion_pct: desviacionPromedio,
+      veces_fabricada: grupo.fabricacionIds.size,
+      tieneAlerta: desviacionPromedio > margenPct,
     });
   }
 
   resultado.sort(
-    (a, b) => Number(b.tieneAlerta) - Number(a.tieneAlerta) || a.subreceta_nombre.localeCompare(b.subreceta_nombre)
+    (a, b) =>
+      Math.abs(b.desviacion_pct) - Math.abs(a.desviacion_pct) ||
+      a.subreceta_nombre.localeCompare(b.subreceta_nombre)
   );
   return resultado;
 }
