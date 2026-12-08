@@ -1,0 +1,144 @@
+import Link from "next/link";
+import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
+import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
+import { listarEstadisticaConsumo } from "@/lib/data/fabricaciones";
+
+const MARGEN_PCT = 10;
+
+const numero = (n: number) =>
+  n.toLocaleString("es-CO", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+
+/**
+ * "Estadísticas" de Fabricaciones (07/12, a pedido de Mariluz): compara,
+ * ingrediente por ingrediente y receta por receta, el promedio de lo
+ * REALMENTE usado en todas las fabricaciones contra lo que dice el
+ * recetario (cantidad teórica) — y marca en amarillo las que superan el
+ * margen de tolerancia (confirmado con Mariluz: no se marca cualquier
+ * desvío, solo el que supera ese margen, para no alertar por la merma
+ * normal de cocina). Ver `listarEstadisticaConsumo` en
+ * lib/data/fabricaciones.ts.
+ */
+export default async function EstadisticasFabricacionesPage({
+  searchParams,
+}: {
+  searchParams: { sede?: string };
+}) {
+  const usuario = await getUsuarioActual();
+  if (!usuario) return null;
+
+  if (!tieneModulo(usuario, "fabricaciones")) {
+    return (
+      <p style={{ color: "var(--muted)" }}>
+        No tenés permiso para ver esta pantalla.
+      </p>
+    );
+  }
+
+  const sedesVisibles = await getSedesVisibles();
+  const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
+  if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
+
+  const estadistica = await listarEstadisticaConsumo(sedeActiva.id, MARGEN_PCT);
+  const conAlerta = estadistica.filter((s) => s.tieneAlerta).length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <p className="eyebrow">{sedeActiva.marca_nombre} / {sedeActiva.nombre}</p>
+        <h1 className="text-xl font-semibold">Fabricaciones · Estadísticas de consumo</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Compara, por receta e ingrediente, el promedio de lo realmente usado contra lo que dice
+          el recetario, a través de todas las fabricaciones registradas.
+        </p>
+      </div>
+
+      <div className="flex gap-1">
+        <Link href={`/fabricaciones?sede=${sedeActiva.id}`} className="fab-tab">
+          Historial
+        </Link>
+        <span className="fab-tab activo">Estadísticas</span>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Recetas con fabricaciones
+          </p>
+          <p className="mt-2 text-3xl font-bold">{estadistica.length}</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Con consumo incrementado (+{MARGEN_PCT}%)
+          </p>
+          <p className="mt-2 text-3xl font-bold" style={{ color: conAlerta > 0 ? "#B45309" : "var(--ink)" }}>
+            {conAlerta}
+          </p>
+        </div>
+      </div>
+
+      {estadistica.length === 0 && (
+        <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
+          Todavía no hay suficientes fabricaciones registradas para calcular esta estadística.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-4">
+        {estadistica.map((s) => (
+          <section key={s.subreceta_id} className="card overflow-hidden">
+            <div
+              className="flex items-center justify-between border-b px-4 py-3"
+              style={{ borderColor: "var(--line)" }}
+            >
+              <p className="text-sm font-semibold">
+                {s.subreceta_nombre}
+                {s.tieneAlerta && <span className="fab-chip-alerta ml-2">⚠ Consumo incrementado</span>}
+              </p>
+            </div>
+            <div className="erp-scroll">
+              <table className="erp-table fab-table">
+                <thead>
+                  <tr>
+                    <th>Ingrediente</th>
+                    <th>Unidad</th>
+                    <th className="text-right">Promedio teórico</th>
+                    <th className="text-right">Promedio real</th>
+                    <th className="text-right">Desvío</th>
+                    <th className="text-right">Veces fabricado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.ingredientes.map((i) => (
+                    <tr key={`${i.nombre_item}-${i.unidad_codigo}`}>
+                      <td className="font-medium">{i.nombre_item}</td>
+                      <td style={{ color: "var(--muted)" }}>{i.unidad_codigo ?? "—"}</td>
+                      <td className="whitespace-nowrap text-right font-mono text-xs text-slate-600">
+                        {numero(i.promedio_teorico)}
+                      </td>
+                      <td className="text-right fin-value">{numero(i.promedio_real)}</td>
+                      <td className="text-right">
+                        {i.alerta ? (
+                          <span className="fab-chip-alerta">
+                            {i.desviacion_pct > 0 ? "+" : ""}
+                            {numero(i.desviacion_pct)}%
+                          </span>
+                        ) : (
+                          <span style={{ color: "var(--muted)" }}>
+                            {i.desviacion_pct > 0 ? "+" : ""}
+                            {numero(i.desviacion_pct)}%
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-right" style={{ color: "var(--muted)" }}>
+                        {i.veces}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
