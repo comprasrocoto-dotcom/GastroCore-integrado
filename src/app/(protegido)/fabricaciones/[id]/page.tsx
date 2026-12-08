@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
+import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
 import { obtenerFabricacion } from "@/lib/data/fabricaciones";
+import BotonEliminarFabricacion from "../BotonEliminarFabricacion";
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" });
@@ -46,12 +47,19 @@ export default async function FabricacionDetallePage({
           </Link>
           <a
             href={`/fabricaciones/${fabricacion.id}/pdf`}
-            className="btn-secondary"
+            className="fab-btn-pdf"
             target="_blank"
             rel="noopener noreferrer"
           >
             ⬇ Descargar PDF
           </a>
+          {puedeEliminarFabricaciones(usuario) && (
+            <BotonEliminarFabricacion
+              id={fabricacion.id}
+              sedeId={fabricacion.sede_id}
+              etiqueta={fabricacion.subreceta_nombre}
+            />
+          )}
         </div>
       </div>
 
@@ -93,7 +101,7 @@ export default async function FabricacionDetallePage({
           <p className="text-sm font-semibold">Ingredientes ({fabricacion.ingredientes.length})</p>
         </div>
         <div className="erp-scroll">
-          <table className="erp-table">
+          <table className="erp-table fab-table">
             <thead>
               <tr>
                 <th>Artículo</th>
