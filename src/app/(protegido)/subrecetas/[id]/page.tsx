@@ -5,6 +5,7 @@ import { obtenerSubreceta } from "@/lib/data/subrecetas";
 import { listarIngredientesDeSubreceta } from "@/lib/data/ingredientes";
 import { obtenerFichaPorSubreceta } from "@/lib/data/fichas-subrecetas";
 import { listarHistorialSubreceta } from "@/lib/data/historial-subrecetas";
+import { listarFabricacionesPorSubreceta } from "@/lib/data/fabricaciones";
 import SubidaFoto from "@/components/SubidaFoto";
 import BotonActualizarCostoInsumo from "../BotonActualizarCostoInsumo";
 import {
@@ -44,10 +45,13 @@ export default async function SubrecetaDetallePage({
   const subreceta = await obtenerSubreceta(params.id);
   if (!subreceta) notFound();
 
-  const [ingredientes, ficha, historial] = await Promise.all([
+  const puedeVerFabricaciones = tieneModulo(usuario, "fabricaciones");
+
+  const [ingredientes, ficha, historial, fabricaciones] = await Promise.all([
     listarIngredientesDeSubreceta(subreceta.id),
     obtenerFichaPorSubreceta(subreceta.id),
     listarHistorialSubreceta(subreceta.id),
+    puedeVerFabricaciones ? listarFabricacionesPorSubreceta(subreceta.id) : Promise.resolve([]),
   ]);
 
   const subrecetaId = subreceta.id;
@@ -295,6 +299,53 @@ export default async function SubrecetaDetallePage({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </details>
+          )}
+
+          {puedeVerFabricaciones && fabricaciones.length > 0 && (
+            <details className="card overflow-hidden">
+              <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-slate-700">
+                Historial de fabricaciones ({fabricaciones.length})
+              </summary>
+              <div className="erp-scroll border-t" style={{ borderColor: "var(--line)" }}>
+                <table className="erp-table fab-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Responsable</th>
+                      <th className="text-right">Cantidad preparada</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fabricaciones.map((f) => (
+                      <tr key={f.id}>
+                        <td style={{ color: "var(--muted)" }}>
+                          {fecha(f.fecha)} {f.tiene_observacion && <span title="Tiene observación">📝</span>}
+                        </td>
+                        <td style={{ color: "var(--muted)" }}>{f.responsable_nombre}</td>
+                        <td className="text-right fin-value">
+                          {f.cantidad_preparada} {f.unidad_codigo ?? ""}
+                        </td>
+                        <td className="text-right">
+                          <Link href={`/fabricaciones/${f.id}?sede=${subreceta.sede_id}`} className="fab-btn-ver">
+                            Ver
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="border-t px-4 py-2" style={{ borderColor: "var(--line)" }}>
+                <Link
+                  href={`/fabricaciones?sede=${subreceta.sede_id}&subreceta=${encodeURIComponent(subreceta.nombre)}`}
+                  className="text-xs font-medium hover:underline"
+                  style={{ color: "var(--brand)" }}
+                >
+                  Ver todas las fabricaciones de esta subreceta →
+                </Link>
               </div>
             </details>
           )}
