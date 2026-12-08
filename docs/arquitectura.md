@@ -2256,3 +2256,23 @@ Mariluz pidió, sobre el módulo de Fabricaciones recién creado, seis mejoras p
 
 Archivos nuevos: `src/app/(protegido)/fabricaciones/BotonEliminarFabricacion.tsx` (botón de borrar), `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pantalla de Estadísticas).
 Archivos tocados: `src/lib/auth/usuario-actual.ts` (permiso `puedeEliminarFabricaciones`, solo Admin/Chef), `src/lib/data/fabricaciones.ts` (borrar, historial por subreceta y el cálculo de Estadísticas de consumo), `src/app/(protegido)/fabricaciones/actions.ts` (observación obligatoria y acción de borrar), `src/app/(protegido)/fabricaciones/FabricacionForm.tsx` (comentario de la receta), `src/app/(protegido)/fabricaciones/page.tsx` (botón de borrar y pestañas Historial/Estadísticas), `src/app/(protegido)/fabricaciones/[id]/page.tsx` (botón de borrar en el detalle), `src/app/(protegido)/subrecetas/[id]/page.tsx` (historial de fabricaciones en el detalle de subreceta) y `src/app/globals.css` (paleta de colores propia).
+
+## Estadísticas de consumo: ahora igual que el "Diagnóstico de Recetas" viejo (08/12)
+
+Mariluz mandó el link del "Diagnóstico de Recetas" del sistema viejo de Apps Script y pidió que la pantalla de Estadísticas de consumo quedara igual que esa referencia, no solo con la misma idea. Se rehízo la pantalla para que coincida en estructura y comportamiento:
+
+**Marca desvíos de más y de menos, no solo de más.** Antes solo se avisaba cuando el consumo real superaba al teórico. Ahora, igual que el sistema viejo, también avisa cuando se usa de MENOS de lo que dice la receta (puede ser una señal de que las porciones están saliendo chicas, o de que la receta está mal cargada). El número que se muestra por receta sigue siendo el promedio de los desvíos de todos sus ingredientes, pero ahora en valor absoluto para decidir si hay alerta.
+
+**Dos niveles de alerta.** Las recetas con desvío "moderado" se pintan en ámbar, igual que antes; las que superan tres veces el margen normal (desvío "fuerte") ahora se pintan en rojo, para que salten a la vista las más urgentes — este umbral de 3 veces no vino indicado por Mariluz, es un criterio propio simple, pendiente de que lo confirme o ajuste.
+
+**Gráfico de barras.** Arriba de la lista hay un gráfico de barras horizontal, igual que en el sistema viejo, que muestra las recetas ordenadas por qué tan lejos están de lo normal, con una barra que crece hacia la derecha (consumo de más) o hacia la izquierda (consumo de menos) desde el centro.
+
+**Cuenta cuántos cocineros distintos la prepararon.** Cada tarjeta ahora dice "N cocineros · M veces · se echa de más/menos", igual que en el sistema viejo — antes solo decía cuántas veces se había fabricado.
+
+**Buscador de recetas.** Se agregó un cuadro "Filtrar receta..." para buscar por nombre dentro de las recetas con alerta, igual que en el sistema viejo.
+
+**Pista de qué revisar.** Cada tarjeta con alerta ahora muestra una frase sugiriendo qué mirar (si se usa de más: revisar si se bota mucho producto al limpiarlo o si la receta pide de menos; si se usa de menos: revisar si las porciones salen chicas o si la receta pide de más).
+
+**Las recetas sin alerta no desaparecen.** Quedan en una sección aparte, plegada ("Ver el resto de las recetas, dentro del margen"), para que no se pierda ningún dato — el detalle ingrediente por ingrediente sigue disponible para cualquier receta, tenga o no alerta.
+
+Archivos tocados: `src/lib/data/fabricaciones.ts` (alerta por valor absoluto, conteo de cocineros distintos), `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (rediseño completo: gráfico de barras, buscador, tarjetas con pista y severidad) y `src/app/globals.css` (nueva clase de alerta roja para desvíos fuertes, con su versión en modo oscuro).
