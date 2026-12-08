@@ -12,7 +12,7 @@ type Linea = IngredienteTeorico & { cantidadReal: number };
 function BotonGuardar() {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="btn-primary disabled:opacity-50">
+    <button type="submit" disabled={pending} className="fab-btn-nueva disabled:opacity-50">
       {pending ? "Guardando…" : "Guardar registro"}
     </button>
   );
@@ -87,6 +87,11 @@ export default function FabricacionForm({
       e.preventDefault();
       return;
     }
+    if (!observacion.trim()) {
+      setErrorLocal("La observación es obligatoria: contá cómo salió la preparación.");
+      e.preventDefault();
+      return;
+    }
     setErrorLocal(null);
   }
 
@@ -137,20 +142,46 @@ export default function FabricacionForm({
         </div>
 
         <label className="flex flex-col gap-1 lg:col-span-2">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Observación (opcional)</span>
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Observación <span style={{ color: "var(--danger)" }}>*</span>
+          </span>
           <textarea
             value={observacion}
             onChange={(e) => setObservacion(e.target.value)}
+            required
             rows={2}
-            placeholder="Escribí acá notas o detalles adicionales de la preparación..."
+            placeholder="Contá cómo salió la preparación (obligatorio)..."
             className="rounded-md border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
           />
         </label>
       </div>
 
+      <div className="fab-comentario">
+        <p className="font-semibold">💬 Comentario de la Receta</p>
+        <p className="mt-2">
+          👨‍🍳 Equipo, deben ingresar la cantidad total de cada ingrediente que salió del
+          inventario, incluyendo la merma; es decir, lo que se pierde al pelar, limpiar, cortar o
+          manipular el producto.
+        </p>
+        <p className="mt-2">
+          📌 Ejemplo: si toman 1.000 g de papa y después de pelarla quedan 850 g, deben registrar
+          los 1.000 g completos.
+        </p>
+        <p className="mt-2">
+          También revisen siempre la unidad de medida: 🔹 g = gramos; 🔹 oz = onzas; 🔹 ml =
+          mililitros; 🔹 uds = unidades
+        </p>
+        <p className="mt-2">
+          Como las recetas todavía están en proceso de estandarización, necesitamos que registren
+          lo realmente utilizado y no solamente la cantidad indicada en la receta. Ante cualquier
+          duda, consulten con el Líder de Cocina o escriban al WhatsApp de Compras e Inventarios:
+          📲 3147995183.
+        </p>
+      </div>
+
       <div className="card overflow-hidden">
         <div className="erp-scroll">
-          <table className="erp-table">
+          <table className="erp-table fab-table">
             <thead>
               <tr>
                 <th>Artículo</th>
