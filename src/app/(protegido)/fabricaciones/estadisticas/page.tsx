@@ -9,14 +9,19 @@ const numero = (n: number) =>
   n.toLocaleString("es-CO", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
 
 /**
- * "Estadísticas" de Fabricaciones (07/12, a pedido de Mariluz): compara,
- * ingrediente por ingrediente y receta por receta, el promedio de lo
- * REALMENTE usado en todas las fabricaciones contra lo que dice el
- * recetario (cantidad teórica) — y marca en amarillo las que superan el
- * margen de tolerancia (confirmado con Mariluz: no se marca cualquier
- * desvío, solo el que supera ese margen, para no alertar por la merma
- * normal de cocina). Ver `listarEstadisticaConsumo` en
- * lib/data/fabricaciones.ts.
+ * "Estadísticas" de Fabricaciones (07/12, a pedido de Mariluz; ajustado el
+ * 08/12 para que la vista principal sea POR RECETA, no por insumo —
+ * Mariluz pidió que se vea igual que la pestaña "Recetas" del sistema
+ * viejo de Apps Script). Cada receta aparece una sola vez, ordenada de
+ * mayor a menor desvío (en valor absoluto), con un único número de
+ * "Desvío promedio" — el promedio de los desvíos de todos sus
+ * ingredientes — y marcada cuando ese promedio supera el margen de
+ * tolerancia (confirmado con Mariluz: no se marca cualquier desvío, solo
+ * el que supera ese margen, para no alertar por la merma normal de
+ * cocina). El detalle ingrediente por ingrediente queda adentro de cada
+ * receta, en una sección que se puede abrir ("Ver detalle por
+ * ingrediente"); las recetas con alerta vienen abiertas de entrada. Ver
+ * `listarEstadisticaConsumo` en lib/data/fabricaciones.ts.
  */
 export default async function EstadisticasFabricacionesPage({
   searchParams,
@@ -47,8 +52,9 @@ export default async function EstadisticasFabricacionesPage({
         <p className="eyebrow">{sedeActiva.marca_nombre} / {sedeActiva.nombre}</p>
         <h1 className="text-xl font-semibold">Fabricaciones · Estadísticas de consumo</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Compara, por receta e ingrediente, el promedio de lo realmente usado contra lo que dice
-          el recetario, a través de todas las fabricaciones registradas.
+          Una fila por receta, ordenadas de mayor a menor desvío: compara el promedio de lo
+          realmente usado contra lo que dice el recetario, a través de todas las fabricaciones
+          registradas.
         </p>
       </div>
 
@@ -82,60 +88,72 @@ export default async function EstadisticasFabricacionesPage({
         </p>
       )}
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {estadistica.map((s) => (
           <section key={s.subreceta_id} className="card overflow-hidden">
-            <div
-              className="flex items-center justify-between border-b px-4 py-3"
-              style={{ borderColor: "var(--line)" }}
-            >
-              <p className="text-sm font-semibold">
-                {s.subreceta_nombre}
-                {s.tieneAlerta && <span className="fab-chip-alerta ml-2">⚠ Consumo incrementado</span>}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">{s.subreceta_nombre}</p>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  {s.veces_fabricada} {s.veces_fabricada === 1 ? "fabricación" : "fabricaciones"} ·{" "}
+                  {s.ingredientes.length} {s.ingredientes.length === 1 ? "ingrediente" : "ingredientes"}
+                </p>
+              </div>
+              <span
+                className={s.tieneAlerta ? "fab-chip-alerta text-base" : "text-base font-semibold"}
+                style={s.tieneAlerta ? undefined : { color: "var(--muted)" }}
+              >
+                {s.desviacion_pct > 0 ? "+" : ""}
+                {numero(s.desviacion_pct)}%
+              </span>
             </div>
-            <div className="erp-scroll">
-              <table className="erp-table fab-table">
-                <thead>
-                  <tr>
-                    <th>Ingrediente</th>
-                    <th>Unidad</th>
-                    <th className="text-right">Promedio teórico</th>
-                    <th className="text-right">Promedio real</th>
-                    <th className="text-right">Desvío</th>
-                    <th className="text-right">Veces fabricado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.ingredientes.map((i) => (
-                    <tr key={`${i.nombre_item}-${i.unidad_codigo}`}>
-                      <td className="font-medium">{i.nombre_item}</td>
-                      <td style={{ color: "var(--muted)" }}>{i.unidad_codigo ?? "—"}</td>
-                      <td className="whitespace-nowrap text-right font-mono text-xs text-slate-600">
-                        {numero(i.promedio_teorico)}
-                      </td>
-                      <td className="text-right fin-value">{numero(i.promedio_real)}</td>
-                      <td className="text-right">
-                        {i.alerta ? (
-                          <span className="fab-chip-alerta">
-                            {i.desviacion_pct > 0 ? "+" : ""}
-                            {numero(i.desviacion_pct)}%
-                          </span>
-                        ) : (
-                          <span style={{ color: "var(--muted)" }}>
-                            {i.desviacion_pct > 0 ? "+" : ""}
-                            {numero(i.desviacion_pct)}%
-                          </span>
-                        )}
-                      </td>
-                      <td className="text-right" style={{ color: "var(--muted)" }}>
-                        {i.veces}
-                      </td>
+            <details className="border-t" style={{ borderColor: "var(--line)" }} open={s.tieneAlerta}>
+              <summary className="cursor-pointer select-none px-4 py-2 text-xs font-semibold" style={{ color: "var(--muted)" }}>
+                Ver detalle por ingrediente
+              </summary>
+              <div className="erp-scroll">
+                <table className="erp-table fab-table">
+                  <thead>
+                    <tr>
+                      <th>Ingrediente</th>
+                      <th>Unidad</th>
+                      <th className="text-right">Promedio teórico</th>
+                      <th className="text-right">Promedio real</th>
+                      <th className="text-right">Desvío</th>
+                      <th className="text-right">Veces fabricado</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {s.ingredientes.map((i) => (
+                      <tr key={`${i.nombre_item}-${i.unidad_codigo}`}>
+                        <td className="font-medium">{i.nombre_item}</td>
+                        <td style={{ color: "var(--muted)" }}>{i.unidad_codigo ?? "—"}</td>
+                        <td className="whitespace-nowrap text-right font-mono text-xs text-slate-600">
+                          {numero(i.promedio_teorico)}
+                        </td>
+                        <td className="text-right fin-value">{numero(i.promedio_real)}</td>
+                        <td className="text-right">
+                          {i.alerta ? (
+                            <span className="fab-chip-alerta">
+                              {i.desviacion_pct > 0 ? "+" : ""}
+                              {numero(i.desviacion_pct)}%
+                            </span>
+                          ) : (
+                            <span style={{ color: "var(--muted)" }}>
+                              {i.desviacion_pct > 0 ? "+" : ""}
+                              {numero(i.desviacion_pct)}%
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right" style={{ color: "var(--muted)" }}>
+                          {i.veces}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </section>
         ))}
       </div>
