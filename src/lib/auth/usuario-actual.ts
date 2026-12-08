@@ -108,3 +108,17 @@ export function tieneModulo(
   if (!usuario.modulos) return true;
   return usuario.modulos.includes(modulo);
 }
+
+/**
+ * ¿Puede este usuario eliminar un registro de Fabricaciones? Mariluz
+ * confirmó el 07/12 que solo Admin y Chef pueden hacerlo (a diferencia del
+ * resto del módulo, que lo ve cualquiera con "fabricaciones" habilitado) —
+ * es un chequeo por nombre de rol, no por `accesoTotal`, porque hoy existe
+ * otro rol ("Bartender") con acceso total que no debería poder borrar
+ * fabricaciones. "Admin" y "Chef" son roles de sistema protegidos
+ * (`es_sistema`): no se pueden borrar ni renombrar desde Configuración, así
+ * que este chequeo por nombre es estable.
+ */
+export function puedeEliminarFabricaciones(usuario: Pick<UsuarioActual, "rol">) {
+  return usuario.rol === "Admin" || usuario.rol === "Chef";
+}
