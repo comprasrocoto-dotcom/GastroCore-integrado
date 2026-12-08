@@ -289,26 +289,30 @@ export type EstadisticaSubreceta = {
   ingredientes: EstadisticaIngrediente[];
   desviacion_pct: number;
   veces_fabricada: number;
+  responsables_distintos: number;
   tieneAlerta: boolean;
 };
 
 /**
  * Estadística "real vs. teórico" por receta (07/12, a pedido de Mariluz:
  * detectar si el consumo de alguna receta se está incrementando respecto
- * a lo que dice el recetario; ajustado el 08/12 para que la pantalla
- * ordene y marque por RECETA, no por insumo suelto — a pedido de Mariluz,
- * siguiendo el mismo criterio que la pestaña "Recetas" del sistema viejo
- * de Apps Script). Por cada subreceta que ya se fabricó al menos una vez,
- * promedia —ingrediente por ingrediente, a través de TODAS sus
- * fabricaciones— la cantidad teórica contra la cantidad real registrada;
- * `desviacion_pct` es el PROMEDIO SIMPLE de esos desvíos por ingrediente
- * (un número por receta, para poder ordenarlas de peor a mejor), y se
- * marca con `alerta`/`tieneAlerta` cuando ese promedio supera el margen de
- * tolerancia (confirmado con Mariluz: no se marca cualquier desvío, solo
- * el que supera ese margen, para no alertar por la merma normal de
- * cocina). El detalle ingrediente por ingrediente sigue disponible en
- * `ingredientes`, para quien quiera ver qué insumo específico está
- * empujando el desvío de la receta.
+ * a lo que dice el recetario; ajustado el 08/12, dos veces, a pedido de
+ * Mariluz, para que se parezca a la pestaña "Recetas" del "Diagnóstico de
+ * Recetas" del sistema viejo de Apps Script — Mariluz mandó el link de esa
+ * pantalla como referencia de cómo la quiere ver). Por cada subreceta que
+ * ya se fabricó al menos una vez, promedia —ingrediente por ingrediente, a
+ * través de TODAS sus fabricaciones— la cantidad teórica contra la
+ * cantidad real registrada; `desviacion_pct` es el PROMEDIO SIMPLE de esos
+ * desvíos por ingrediente (un número por receta, para poder ordenarlas de
+ * peor a mejor), y se marca con `alerta`/`tieneAlerta` cuando el VALOR
+ * ABSOLUTO de ese promedio supera el margen de tolerancia — igual que el
+ * sistema viejo, que marca tanto cuando se usa de más como cuando se usa
+ * de menos (confirmado con Mariluz: no se marca cualquier desvío, solo el
+ * que supera ese margen, para no alertar por la merma normal de cocina).
+ * `responsables_distintos` cuenta cuántos usuarios distintos fabricaron
+ * esa receta (el "cocineros" del sistema viejo). El detalle ingrediente
+ * por ingrediente sigue disponible en `ingredientes`, para quien quiera
+ * ver qué insumo específico está empujando el desvío de la receta.
  */
 export async function listarEstadisticaConsumo(
   sedeId: string,
@@ -318,7 +322,7 @@ export async function listarEstadisticaConsumo(
   const { data, error } = await supabase
     .from("fabricaciones_ingredientes")
     .select(
-      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(id, subreceta_id, sede_id, subrecetas(nombre))"
+      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(id, subreceta_id, sede_id, usuario_id, subrecetas(nombre))"
     )
     .eq("fabricaciones.sede_id", sedeId);
 
@@ -333,13 +337,19 @@ export async function listarEstadisticaConsumo(
   };
   const porSubreceta = new Map<
     string,
-    { nombre: string; porIngrediente: Map<string, Acumulado>; fabricacionIds: Set<string> }
+    {
+      nombre: string;
+      porIngrediente: Map<string, Acumulado>;
+      fabricacionIds: Set<string>;
+      responsableIds: Set<string>;
+    }
   >();
 
   for (const fila of data) {
     const fab = fila.fabricaciones as unknown as {
       id: string;
       subreceta_id: string;
+      usuario_id: string | null;
       subrecetas: { nombre: string } | null;
     };
     if (!fab?.subreceta_id) continue;
@@ -349,10 +359,12 @@ export async function listarEstadisticaConsumo(
         nombre: fab.subrecetas?.nombre ?? "—",
         porIngrediente: new Map(),
         fabricacionIds: new Set(),
+        responsableIds: new Set(),
       });
     }
     const grupo = porSubreceta.get(fab.subreceta_id)!;
     if (fab.id) grupo.fabricacionIds.add(fab.id);
+    if (fab.usuario_id) grupo.responsableIds.add(fab.usuario_id);
 
     const clave = `${fila.nombre_item}|${fila.unidad_codigo ?? ""}`;
     if (!grupo.porIngrediente.has(clave)) {
@@ -385,10 +397,10 @@ export async function listarEstadisticaConsumo(
         promedio_real: promedioReal,
         desviacion_pct: desviacionPct,
         veces: acumulado.n,
-        alerta: desviacionPct > margenPct,
+        alerta: Math.abs(desviacionPct) > margenPct,
       });
     }
-    ingredientes.sort((a, b) => b.desviacion_pct - a.desviacion_pct);
+    ingredientes.sort((a, b) => Math.abs(b.desviacion_pct) - Math.abs(a.desviacion_pct));
 
     const desviacionPromedio =
       ingredientes.length > 0
@@ -401,7 +413,8 @@ export async function listarEstadisticaConsumo(
       ingredientes,
       desviacion_pct: desviacionPromedio,
       veces_fabricada: grupo.fabricacionIds.size,
-      tieneAlerta: desviacionPromedio > margenPct,
+      responsables_distintos: grupo.responsableIds.size,
+      tieneAlerta: Math.abs(desviacionPromedio) > margenPct,
     });
   }
 
