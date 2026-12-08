@@ -2237,3 +2237,22 @@ y `src/components/HeaderProtegido.tsx` (agregan el módulo al menú),
 `usuarios/CrearUsuarioForm.tsx`, `usuarios/EditarUsuarioForm.tsx` y
 `configuracion/RolesPermisos.tsx` (agregan la etiqueta "Fabricaciones" a
 la lista de módulos que se pueden habilitar por usuario/rol).
+
+## Seis mejoras a Fabricaciones: borrar, comentario de la receta, historial en Subreceta, paleta propia, observación obligatoria y Estadísticas de consumo (08/12)
+
+Mariluz pidió, sobre el módulo de Fabricaciones recién creado, seis mejoras puntuales. Se confirmó todo con ella antes de programar (dos rondas de preguntas); no quedó ninguna decisión inventada.
+
+**1. Borrar un registro de fabricación.** Ahora cada fabricación se puede borrar, tanto desde el historial como desde su propia pantalla de detalle, con un botón de confirmación. Solo pueden hacerlo los usuarios con rol Admin o Chef (confirmado con Mariluz) — a cualquier otro rol ni se le muestra el botón, y aunque alguien intentara forzar el borrado por otra vía, la acción del servidor lo rechaza igual.
+
+**2. Comentario de la receta en el formulario.** Arriba del detalle de ingredientes, "Nueva fabricación" ahora muestra un recuadro fijo que le recuerda al equipo de cocina cómo cargar bien las cantidades: que hay que anotar el total que salió del inventario (incluida la merma de pelar/limpiar/cortar, con un ejemplo concreto) y que hay que revisar siempre la unidad de medida (g, oz, ml, uds).
+
+**3. Historial de fabricaciones desde la Subreceta.** Al entrar al detalle de una subreceta, si esa subreceta ya tiene fabricaciones registradas, aparece una sección plegable "Historial de fabricaciones" con fecha, responsable y cantidad preparada de cada una — sin tener que ir a buscarlas por separado en el módulo de Fabricaciones. Solo la ven los usuarios que ya tienen habilitado el módulo Fabricaciones.
+
+**4. Paleta de colores propia.** Las pestañas (Historial / Estadísticas), la tabla y el recuadro de comentario de Fabricaciones ahora tienen su propio estilo visual, separado del resto del sistema, incluyendo una versión para modo oscuro — para que de un vistazo se note que es una pantalla distinta a Recetas o Subrecetas.
+
+**5. Observación obligatoria.** Al guardar una fabricación ahora es obligatorio escribir una observación (cómo salió la preparación); si se deja vacía, el sistema avisa y no deja guardar. Antes era un campo opcional.
+
+**6. Estadísticas de consumo.** Pantalla nueva ("Fabricaciones › Estadísticas", junto a la pestaña Historial) que compara, receta por receta e ingrediente por ingrediente, el promedio de lo realmente usado en todas las fabricaciones registradas contra la cantidad que dice el recetario — y marca en amarillo los ingredientes cuyo consumo real supera en más de 10% al teórico. Se confirmó con Mariluz que la idea es detectar desvíos sistemáticos (no la merma normal de cocina), y que esto es solo informativo: no cambia ningún costo ni receta.
+
+Archivos nuevos: `src/app/(protegido)/fabricaciones/BotonEliminarFabricacion.tsx` (botón de borrar), `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pantalla de Estadísticas).
+Archivos tocados: `src/lib/auth/usuario-actual.ts` (permiso `puedeEliminarFabricaciones`, solo Admin/Chef), `src/lib/data/fabricaciones.ts` (borrar, historial por subreceta y el cálculo de Estadísticas de consumo), `src/app/(protegido)/fabricaciones/actions.ts` (observación obligatoria y acción de borrar), `src/app/(protegido)/fabricaciones/FabricacionForm.tsx` (comentario de la receta), `src/app/(protegido)/fabricaciones/page.tsx` (botón de borrar y pestañas Historial/Estadísticas), `src/app/(protegido)/fabricaciones/[id]/page.tsx` (botón de borrar en el detalle), `src/app/(protegido)/subrecetas/[id]/page.tsx` (historial de fabricaciones en el detalle de subreceta) y `src/app/globals.css` (paleta de colores propia).
