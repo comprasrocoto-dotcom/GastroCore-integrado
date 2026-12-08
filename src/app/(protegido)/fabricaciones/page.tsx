@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
+import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
 import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
 import { listarFabricaciones } from "@/lib/data/fabricaciones";
+import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" });
@@ -39,6 +40,8 @@ export default async function FabricacionesPage({
     responsable: searchParams.responsable,
   });
 
+  const puedeEliminar = puedeEliminarFabricaciones(usuario);
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -50,8 +53,15 @@ export default async function FabricacionesPage({
             ingrediente.
           </p>
         </div>
-        <Link href={`/fabricaciones/nueva?sede=${sedeActiva.id}`} className="btn-primary">
+        <Link href={`/fabricaciones/nueva?sede=${sedeActiva.id}`} className="fab-btn-nueva">
           + Nueva fabricación
+        </Link>
+      </div>
+
+      <div className="flex gap-1">
+        <span className="fab-tab activo">Historial</span>
+        <Link href={`/fabricaciones/estadisticas?sede=${sedeActiva.id}`} className="fab-tab">
+          Estadísticas
         </Link>
       </div>
 
@@ -107,7 +117,7 @@ export default async function FabricacionesPage({
 
       <div className="card overflow-hidden">
         <div className="erp-scroll">
-          <table className="erp-table">
+          <table className="erp-table fab-table">
             <thead>
               <tr>
                 <th>Fecha</th>
@@ -129,12 +139,14 @@ export default async function FabricacionesPage({
                   </td>
                   <td style={{ color: "var(--muted)" }}>{f.responsable_nombre}</td>
                   <td className="text-right">
-                    <Link
-                      href={`/fabricaciones/${f.id}?sede=${sedeActiva.id}`}
-                      className="text-sm font-medium text-[#2563EB] hover:underline"
-                    >
-                      Ver
-                    </Link>
+                    <div className="flex justify-end gap-2">
+                      <Link href={`/fabricaciones/${f.id}?sede=${sedeActiva.id}`} className="fab-btn-ver">
+                        Ver
+                      </Link>
+                      {puedeEliminar && (
+                        <BotonEliminarFabricacion id={f.id} sedeId={sedeActiva.id} etiqueta={f.subreceta_nombre} />
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
