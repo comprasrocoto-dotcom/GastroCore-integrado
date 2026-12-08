@@ -222,6 +222,171 @@ export async function listarFabricaciones(
     .filter((f) => (qResponsable ? f.responsable_nombre.toLowerCase().includes(qResponsable) : true));
 }
 
+/**
+ * Historial de fabricaciones de UNA subreceta puntual (07/12, a pedido de
+ * Mariluz: poder ver el historial de fabricaciones desde la propia
+ * pantalla de la subreceta) — a diferencia de `listarFabricaciones`, que
+ * filtra por nombre (texto libre, para el buscador del historial
+ * general), acá se filtra por `subreceta_id` exacto.
+ */
+export async function listarFabricacionesPorSubreceta(
+  subrecetaId: string,
+  limite = 20
+): Promise<FilaFabricacion[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("fabricaciones")
+    .select("id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre)")
+    .eq("subreceta_id", subrecetaId)
+    .order("fecha", { ascending: false })
+    .limit(limite);
+
+  if (error || !data) return [];
+
+  return data.map((fila) => {
+    const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
+    const usuario = fila.usuarios as unknown as { nombre: string } | null;
+    return {
+      id: fila.id as string,
+      fecha: fila.fecha as string,
+      subreceta_nombre: subreceta?.nombre ?? "—",
+      cantidad_preparada: Number(fila.cantidad_preparada),
+      unidad_codigo: fila.unidad_codigo as string | null,
+      responsable_nombre: usuario?.nombre ?? "—",
+      tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
+    };
+  });
+}
+
+/**
+ * Elimina un registro de fabricación (y, en cascada por FK, su detalle de
+ * ingredientes). Borrado permanente, sin papelera — confirmado con
+ * Mariluz el 07/12. El chequeo de QUIÉN puede llamar a esto
+ * (`puedeEliminarFabricaciones`) vive en la capa de arriba (actions.ts),
+ * no acá ni en RLS: la policy de `fabricaciones` solo aísla por sede,
+ * igual que el resto del sistema.
+ */
+export async function eliminarFabricacion(id: string): Promise<{ ok: true } | { error: string }> {
+  const supabase = createClient();
+  const { error } = await supabase.from("fabricaciones").delete().eq("id", id);
+  if (error) return { error: `No se pudo eliminar la fabricación: ${error.message}` };
+  return { ok: true };
+}
+
+export type EstadisticaIngrediente = {
+  nombre_item: string;
+  unidad_codigo: string | null;
+  promedio_teorico: number;
+  promedio_real: number;
+  desviacion_pct: number;
+  veces: number;
+  alerta: boolean;
+};
+
+export type EstadisticaSubreceta = {
+  subreceta_id: string;
+  subreceta_nombre: string;
+  ingredientes: EstadisticaIngrediente[];
+  tieneAlerta: boolean;
+};
+
+/**
+ * Estadística "real vs. teórico" por receta (07/12, a pedido de Mariluz:
+ * detectar si el consumo de alguna receta se está incrementando respecto
+ * a lo que dice el recetario). Por cada subreceta que ya se fabricó al
+ * menos una vez, promedia —ingrediente por ingrediente, a través de TODAS
+ * sus fabricaciones— la cantidad teórica contra la cantidad real
+ * registrada, y marca con `alerta` los que superan el margen de
+ * tolerancia (confirmado con Mariluz: solo se marca si el desvío supera
+ * ese margen, para no alertar por la merma normal de cocina).
+ */
+export async function listarEstadisticaConsumo(
+  sedeId: string,
+  margenPct = 10
+): Promise<EstadisticaSubreceta[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("fabricaciones_ingredientes")
+    .select(
+      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(subreceta_id, sede_id, subrecetas(nombre))"
+    )
+    .eq("fabricaciones.sede_id", sedeId);
+
+  if (error || !data) return [];
+
+  type Acumulado = {
+    nombre_item: string;
+    unidad_codigo: string | null;
+    sumaTeorica: number;
+    sumaReal: number;
+    n: number;
+  };
+  const porSubreceta = new Map<string, { nombre: string; porIngrediente: Map<string, Acumulado> }>();
+
+  for (const fila of data) {
+    const fab = fila.fabricaciones as unknown as {
+      subreceta_id: string;
+      subrecetas: { nombre: string } | null;
+    };
+    if (!fab?.subreceta_id) continue;
+
+    if (!porSubreceta.has(fab.subreceta_id)) {
+      porSubreceta.set(fab.subreceta_id, {
+        nombre: fab.subrecetas?.nombre ?? "—",
+        porIngrediente: new Map(),
+      });
+    }
+    const grupo = porSubreceta.get(fab.subreceta_id)!;
+
+    const clave = `${fila.nombre_item}|${fila.unidad_codigo ?? ""}`;
+    if (!grupo.porIngrediente.has(clave)) {
+      grupo.porIngrediente.set(clave, {
+        nombre_item: fila.nombre_item as string,
+        unidad_codigo: fila.unidad_codigo as string | null,
+        sumaTeorica: 0,
+        sumaReal: 0,
+        n: 0,
+      });
+    }
+    const acumulado = grupo.porIngrediente.get(clave)!;
+    acumulado.sumaTeorica += Number(fila.cantidad_teorica);
+    acumulado.sumaReal += Number(fila.cantidad_real);
+    acumulado.n += 1;
+  }
+
+  const resultado: EstadisticaSubreceta[] = [];
+  for (const [subrecetaId, grupo] of porSubreceta) {
+    const ingredientes: EstadisticaIngrediente[] = [];
+    for (const acumulado of grupo.porIngrediente.values()) {
+      const promedioTeorico = acumulado.sumaTeorica / acumulado.n;
+      const promedioReal = acumulado.sumaReal / acumulado.n;
+      const desviacionPct =
+        promedioTeorico > 0 ? ((promedioReal - promedioTeorico) / promedioTeorico) * 100 : 0;
+      ingredientes.push({
+        nombre_item: acumulado.nombre_item,
+        unidad_codigo: acumulado.unidad_codigo,
+        promedio_teorico: promedioTeorico,
+        promedio_real: promedioReal,
+        desviacion_pct: desviacionPct,
+        veces: acumulado.n,
+        alerta: desviacionPct > margenPct,
+      });
+    }
+    ingredientes.sort((a, b) => b.desviacion_pct - a.desviacion_pct);
+    resultado.push({
+      subreceta_id: subrecetaId,
+      subreceta_nombre: grupo.nombre,
+      ingredientes,
+      tieneAlerta: ingredientes.some((i) => i.alerta),
+    });
+  }
+
+  resultado.sort(
+    (a, b) => Number(b.tieneAlerta) - Number(a.tieneAlerta) || a.subreceta_nombre.localeCompare(b.subreceta_nombre)
+  );
+  return resultado;
+}
+
 export type DetalleFabricacion = {
   id: string;
   fecha: string;
