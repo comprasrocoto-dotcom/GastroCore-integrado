@@ -204,6 +204,16 @@
     background-color: #FEF3C7;
   }
 
+  /* Igual que .fab-chip-alerta pero para desvíos "fuertes" (08/12, a pedido
+     de Mariluz: que la pantalla de Estadísticas se parezca al "Diagnóstico
+     de Recetas" viejo, que pintaba de rojo las recetas con desvío severo y
+     de ámbar las moderadas). */
+  .fab-chip-alerta-fuerte {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+    color: #B91C1C;
+    background-color: #FEE2E2;
+  }
+
   .fab-tab {
     @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors;
     color: var(--muted);
@@ -261,6 +271,8 @@
 .dark .fab-table thead th { background-color: #000000 !important; color: #F8FAFC !important; }
 .dark .fab-comentario { background-color: rgba(16, 185, 129, 0.12) !important; border-color: #065F46 !important; color: #6EE7B7 !important; }
 .dark .fab-tab.activo { background-color: #000000 !important; }
+.dark .fab-chip-alerta { background-color: rgba(245, 158, 11, 0.16) !important; color: #FCD34D !important; }
+.dark .fab-chip-alerta-fuerte { background-color: rgba(239, 68, 68, 0.18) !important; color: #FCA5A5 !important; }
 
 @media print {
   header, nav, .no-imprimir, button, a.btn-secondary, a.btn-primary { display: none !important; }
