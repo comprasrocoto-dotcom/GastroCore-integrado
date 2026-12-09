@@ -2290,3 +2290,20 @@ Mariluz pidió ir más allá de "qué receta se sale de lo normal": quería pode
 **El punto de venta ya puede ver esto.** No hizo falta tocar permisos: cualquier usuario con el módulo "fabricaciones" habilitado para su sede ya ve esta pantalla tal cual, incluyendo las dos vistas nuevas.
 
 Archivos tocados: `src/lib/data/fabricaciones.ts` (nuevas consultas: por responsable y tendencia semanal, más el cálculo de impacto en plata) y `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pestaña "Por responsable", columna de impacto, gráfico de tendencia).
+## Asistente de Fabricaciones: menú guiado, sin IA y gratis (09/12)
+
+Mariluz pidió que "el bot o el agente de fabricaciones" pasara a manejar las fabricaciones desde esta web. Al principio se armó una guía para crear cuentas de Resend y de la API de Anthropic, pensando en un asistente con inteligencia artificial real (entendería preguntas escritas en texto libre, pero tiene un costo por uso, de centavos de dólar al mes). Mariluz respondió después, de forma explícita, que lo quería **sin IA y gratis**, y que además pudiera **tanto consultar información como cargar fabricaciones nuevas**. Esa combinación no se puede hacer con un chatbot de texto libre sin costo, así que se construyó en cambio un **menú guiado, con botones** — cero inteligencia artificial, cero costo, cero llamadas a ningún servicio externo.
+
+**Qué hace.** En "Fabricaciones › Asistente" (pestaña nueva, junto a Historial y Estadísticas) aparece un saludo que aclara que no es un chat con IA, y cuatro botones:
+
+- **Consultar una receta:** se elige una subreceta (mismo buscador que ya se usa en toda la app) y al instante muestra cuántas veces se fabricó, su desvío promedio, el impacto en plata y el detalle por ingrediente — los mismos datos de Estadísticas, sin tener que ir a buscarlos ahí.
+- **Quién tiene más desvío:** muestra, de una, la lista de personas con desvío promedio fuera de margen (lo mismo que la vista "Por responsable" de Estadísticas, pero resumido).
+- **Recetas en alerta:** lo mismo pero por receta.
+- **Cargar una fabricación nueva:** abre el mismo formulario que ya existe en "+ Nueva fabricación", reutilizado tal cual — ningún código de guardado nuevo, para no duplicar riesgo.
+
+**Por qué no es un chatbot de verdad.** Como no hay ningún modelo de IA de por medio, el Asistente no entiende preguntas escritas con las propias palabras de quien lo usa — solo responde a los cuatro botones del menú. Es la forma de que sea gratis y pueda, a la vez, cargar fabricaciones (no solo consultar). Si más adelante Mariluz prefiere la versión con IA real (que sí entendería texto libre, con un costo menor a un dólar por mes), la guía de cuentas que ya se armó sigue disponible para eso.
+
+**Sin cambios de permisos ni de datos.** Lo ve cualquier usuario que ya tenga habilitado el módulo "Fabricaciones" — no se tocó ningún permiso. Tampoco hay ninguna consulta nueva a la base de datos: reutiliza las mismas de Estadísticas y de "Nueva fabricación".
+
+Archivos nuevos: `src/app/(protegido)/fabricaciones/asistente/page.tsx` (pantalla nueva, junta los datos) y `src/app/(protegido)/fabricaciones/AsistenteFabricaciones.tsx` (el menú de botones, en el navegador).
+Archivos tocados: `src/lib/data/fabricaciones.ts` (se exportó el margen de tolerancia para que el Asistente use siempre el mismo número que Estadísticas), `src/app/(protegido)/fabricaciones/page.tsx` y `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pestaña "Asistente" en el menú).
