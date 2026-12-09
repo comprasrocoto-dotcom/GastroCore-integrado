@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
 import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
-import { listarEstadisticaConsumo, type EstadisticaSubreceta } from "@/lib/data/fabricaciones";
+import {
+  listarEstadisticaConsumo,
+  listarEstadisticaPorResponsable,
+  listarTendenciaSemanal,
+  type EstadisticaIngrediente,
+} from "@/lib/data/fabricaciones";
 
 const MARGEN_PCT = 10;
 // Umbral para pintar en rojo ("fuerte") en vez de en ámbar ("moderada") — no
 // venía definido por Mariluz, así que se usó 3 veces el margen normal como
 // criterio simple; si lo quiere distinto, se ajusta acá nomás.
 const MARGEN_FUERTE_PCT = MARGEN_PCT * 3;
-// Cuántas recetas entran en el gráfico de barras (igual que el "Diagnóstico
+// Cuántas filas entran en los gráficos de barras (igual que el "Diagnóstico
 // de Recetas" viejo, que tampoco mostraba ahí TODAS las recetas, solo las
 // que más se salen de lo normal).
 const MAX_BARRAS = 15;
@@ -17,6 +22,11 @@ const numero = (n: number) =>
   n.toLocaleString("es-CO", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
 
 const conSigno = (n: number) => `${n > 0 ? "+" : ""}${numero(n)}%`;
+
+// Mismo formato "$1.234" que usa el resto del sistema (Panel, Recetas,
+// Subrecetas) para plata — ver lib/costeo.ts y las pantallas que lo usan.
+const money = (n: number) => "$" + Math.round(Math.abs(n)).toLocaleString("es-CO");
+const moneyConSigno = (n: number) => `${n >= 0 ? "+" : "-"}${money(n)}`;
 
 function severidad(pct: number): "fuerte" | "moderada" {
   return Math.abs(pct) >= MARGEN_FUERTE_PCT ? "fuerte" : "moderada";
@@ -44,14 +54,32 @@ function pista(pct: number) {
   return null;
 }
 
-function TablaIngredientes({ s }: { s: EstadisticaSubreceta }) {
+/**
+ * Forma común para pintar una fila de "Por receta" o "Por responsable" —
+ * evita repetir el gráfico de barras, las tarjetas y la tabla de
+ * ingredientes dos veces (09/12: se agregó la vista "Por responsable" a
+ * pedido de Mariluz, con la misma pinta que "Por receta"). `metaLinea` ya
+ * viene armada por cada vista porque el texto es distinto ("cocineros ·
+ * veces" en una, "fabricaciones · recetas distintas" en la otra).
+ */
+type SujetoEstadistica = {
+  id: string;
+  nombre: string;
+  metaLinea: string;
+  desviacion_pct: number;
+  impacto_monetario: number;
+  ingredientes: EstadisticaIngrediente[];
+  tieneAlerta: boolean;
+};
+
+function TablaIngredientes({ ingredientes }: { ingredientes: EstadisticaIngrediente[] }) {
   return (
     <details className="border-t" style={{ borderColor: "var(--line)" }}>
       <summary
         className="cursor-pointer select-none px-4 py-2 text-xs font-semibold"
         style={{ color: "var(--muted)" }}
       >
-        Ver detalle por ingrediente ({s.ingredientes.length})
+        Ver detalle por ingrediente ({ingredientes.length})
       </summary>
       <div className="erp-scroll">
         <table className="erp-table fab-table">
@@ -62,11 +90,12 @@ function TablaIngredientes({ s }: { s: EstadisticaSubreceta }) {
               <th className="text-right">Promedio teórico</th>
               <th className="text-right">Promedio real</th>
               <th className="text-right">Desvío</th>
-              <th className="text-right">Veces fabricado</th>
+              <th className="text-right">Veces</th>
+              <th className="text-right">Impacto</th>
             </tr>
           </thead>
           <tbody>
-            {s.ingredientes.map((i) => (
+            {ingredientes.map((i) => (
               <tr key={`${i.nombre_item}-${i.unidad_codigo}`}>
                 <td className="font-medium">{i.nombre_item}</td>
                 <td style={{ color: "var(--muted)" }}>{i.unidad_codigo ?? "—"}</td>
@@ -84,6 +113,12 @@ function TablaIngredientes({ s }: { s: EstadisticaSubreceta }) {
                 <td className="text-right" style={{ color: "var(--muted)" }}>
                   {i.veces}
                 </td>
+                <td
+                  className="whitespace-nowrap text-right text-xs"
+                  style={{ color: i.impacto_monetario >= 0 ? "#B91C1C" : "#047857" }}
+                >
+                  {moneyConSigno(i.impacto_monetario)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -93,33 +128,174 @@ function TablaIngredientes({ s }: { s: EstadisticaSubreceta }) {
   );
 }
 
+function GraficoBarras({ titulo, subtitulo, items }: { titulo: string; subtitulo: string; items: SujetoEstadistica[] }) {
+  const paraGrafico = items.slice(0, MAX_BARRAS);
+  const maxAbs = Math.max(1, ...paraGrafico.map((s) => Math.abs(s.desviacion_pct)));
+  if (paraGrafico.length === 0) return null;
+  return (
+    <section className="card p-4">
+      <p className="text-sm font-semibold">{titulo}</p>
+      <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+        {subtitulo}
+      </p>
+      <div className="mt-4 flex flex-col gap-2">
+        {paraGrafico.map((s) => {
+          const pct = s.desviacion_pct;
+          const ancho = (Math.abs(pct) / maxAbs) * 50;
+          const color = colorBarra(pct);
+          return (
+            <div key={s.id} className="grid items-center gap-3" style={{ gridTemplateColumns: "180px 1fr 72px" }}>
+              <p className="truncate text-xs font-medium" title={s.nombre}>
+                {s.nombre}
+              </p>
+              <div className="relative h-4 overflow-hidden rounded" style={{ backgroundColor: "var(--line)" }}>
+                <div className="absolute inset-y-0" style={{ left: "50%", width: "1px", backgroundColor: "var(--muted)" }} />
+                <div
+                  className="absolute inset-y-0 rounded"
+                  style={
+                    pct >= 0
+                      ? { left: "50%", width: `${ancho}%`, backgroundColor: color }
+                      : { right: "50%", width: `${ancho}%`, backgroundColor: color }
+                  }
+                />
+              </div>
+              <span className="text-right text-xs font-semibold" style={{ color }}>
+                {conSigno(pct)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function ListaTarjetas({ items, q }: { items: SujetoEstadistica[]; q: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {items.map((s) => (
+        <section key={s.id} className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold">{s.nombre}</p>
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                {s.metaLinea} · {direccion(s.desviacion_pct)}
+              </p>
+              {pista(s.desviacion_pct) && (
+                <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+                  💡 {pista(s.desviacion_pct)}
+                </p>
+              )}
+              <p
+                className="mt-1 text-xs font-medium"
+                style={{ color: s.impacto_monetario >= 0 ? "#B91C1C" : "#047857" }}
+              >
+                Impacto estimado (con costos de hoy): {moneyConSigno(s.impacto_monetario)}
+              </p>
+            </div>
+            <span className={`${claseChip(s.desviacion_pct)} text-base`}>{conSigno(s.desviacion_pct)}</span>
+          </div>
+          <TablaIngredientes ingredientes={s.ingredientes} />
+        </section>
+      ))}
+      {items.length === 0 && (
+        <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
+          Ninguna coincide con &quot;{q}&quot;.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SeccionSinAlerta({ titulo, items }: { titulo: string; items: SujetoEstadistica[] }) {
+  if (items.length === 0) return null;
+  return (
+    <details className="card overflow-hidden">
+      <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold" style={{ color: "var(--muted)" }}>
+        {titulo} ({items.length})
+      </summary>
+      <div className="flex flex-col" style={{ borderTop: "1px solid var(--line)" }}>
+        {items.map((s) => (
+          <section key={s.id} className="border-b" style={{ borderColor: "var(--line)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">{s.nombre}</p>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  {s.metaLinea}
+                </p>
+              </div>
+              <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+                {conSigno(s.desviacion_pct)}
+              </span>
+            </div>
+            <TablaIngredientes ingredientes={s.ingredientes} />
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function TendenciaSemanal({ puntos }: { puntos: Awaited<ReturnType<typeof listarTendenciaSemanal>> }) {
+  if (puntos.length === 0) return null;
+  const max = Math.max(1, ...puntos.map((p) => p.desviacion_abs_promedio));
+  const formatoFecha = (iso: string) => {
+    const [, mes, dia] = iso.split("-");
+    return `${dia}/${mes}`;
+  };
+  return (
+    <section className="card p-4">
+      <p className="text-sm font-semibold">Tendencia: ¿esto mejora o empeora semana a semana?</p>
+      <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+        Promedio del desvío (en valor absoluto, de toda la sede) por semana — con pocas
+        fabricaciones cargadas todavía, esto se va a ir llenando de a poco.
+      </p>
+      <div className="mt-4 flex flex-col gap-2">
+        {puntos.map((p) => (
+          <div key={p.semana_inicio} className="grid items-center gap-3" style={{ gridTemplateColumns: "90px 1fr 110px" }}>
+            <p className="text-xs" style={{ color: "var(--muted)" }}>
+              Sem. {formatoFecha(p.semana_inicio)}
+            </p>
+            <div className="relative h-4 overflow-hidden rounded" style={{ backgroundColor: "var(--line)" }}>
+              <div
+                className="absolute inset-y-0 left-0 rounded"
+                style={{
+                  width: `${(p.desviacion_abs_promedio / max) * 100}%`,
+                  backgroundColor: p.desviacion_abs_promedio >= MARGEN_FUERTE_PCT ? "#DC2626" : "#F59E0B",
+                }}
+              />
+            </div>
+            <p className="text-right text-xs" style={{ color: "var(--muted)" }}>
+              {numero(p.desviacion_abs_promedio)}% · {p.fabricaciones} {p.fabricaciones === 1 ? "fab." : "fabs."}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * "Estadísticas" de Fabricaciones (07/12, a pedido de Mariluz; rediseñada
- * el 08/12 para que se parezca al "Diagnóstico de Recetas" del sistema
- * viejo de Apps Script — Mariluz mandó el link de esa pantalla como
- * referencia exacta de cómo la quiere). Por cada subreceta que ya se
- * fabricó al menos una vez, promedia —ingrediente por ingrediente, a
- * través de TODAS sus fabricaciones— la cantidad teórica contra la
- * cantidad real registrada; `desviacion_pct` (ver
- * `listarEstadisticaConsumo` en lib/data/fabricaciones.ts) es el promedio
- * simple de esos desvíos por ingrediente, UN SOLO NÚMERO POR RECETA. Se
- * marca "con alerta" cuando el valor absoluto de ese promedio supera el
- * margen de tolerancia — tanto si se usa de más como si se usa de menos,
- * igual que el sistema viejo — y, dentro de las que tienen alerta, se
- * pinta en rojo ("fuerte") a las que superan 3 veces ese margen y en
- * ámbar ("moderada") al resto (umbral propio, no venía definido). Estas
- * dos pantallas replican lo que mostraba el sistema viejo: un gráfico de
- * barras con las recetas que más se salen de lo normal, y una lista de
- * tarjetas filtrable con el detalle de cada una (cocineros distintos,
- * veces fabricada, y una pista de qué revisar según si el desvío es de
- * más o de menos). Las recetas sin alerta quedan en una sección aparte,
- * colapsada, con el detalle ingrediente por ingrediente siempre
- * disponible para cualquier receta.
+ * el 08/12 para parecerse al "Diagnóstico de Recetas" del sistema viejo de
+ * Apps Script, y el 09/12 para sumar tres cosas más que Mariluz pidió
+ * después de ver la primera versión: una vista "Por responsable" (qué
+ * persona tiene, en promedio, el desvío más grande — para que el punto de
+ * venta pueda revisar rendimiento por cocinero), el impacto estimado en
+ * plata de cada desvío (con los costos de HOY de insumos/subrecetas, no
+ * con el costo que tenían el día que se fabricó — eso no quedó guardado),
+ * y una tendencia semanal (¿el desvío general de la sede está mejorando o
+ * empeorando?). La vista por receta queda igual que antes; `vista=
+ * responsable` en la URL cambia a la nueva. Se marca "con alerta" cuando
+ * el valor absoluto del desvío promedio supera el margen de tolerancia —
+ * tanto de más como de menos — y, entre las alertadas, se pinta en rojo
+ * ("fuerte") a las que superan 3 veces ese margen y en ámbar ("moderada")
+ * al resto (umbral propio, no venía definido por Mariluz).
  */
 export default async function EstadisticasFabricacionesPage({
   searchParams,
 }: {
-  searchParams: { sede?: string; q?: string };
+  searchParams: { sede?: string; q?: string; vista?: string };
 }) {
   const usuario = await getUsuarioActual();
   if (!usuario) return null;
@@ -136,17 +312,45 @@ export default async function EstadisticasFabricacionesPage({
   const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
   if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
 
-  const estadistica = await listarEstadisticaConsumo(sedeActiva.id, MARGEN_PCT);
-  const alertadas = estadistica.filter((s) => s.tieneAlerta);
-  const sinAlerta = estadistica.filter((s) => !s.tieneAlerta);
-
+  const vista = searchParams.vista === "responsable" ? "responsable" : "receta";
   const q = (searchParams.q ?? "").trim().toLowerCase();
-  const alertadasFiltradas = q
-    ? alertadas.filter((s) => s.subreceta_nombre.toLowerCase().includes(q))
-    : alertadas;
 
-  const paraGrafico = alertadas.slice(0, MAX_BARRAS);
-  const maxAbs = Math.max(1, ...paraGrafico.map((s) => Math.abs(s.desviacion_pct)));
+  const [porReceta, porResponsable, tendencia] = await Promise.all([
+    listarEstadisticaConsumo(sedeActiva.id, MARGEN_PCT),
+    listarEstadisticaPorResponsable(sedeActiva.id, MARGEN_PCT),
+    listarTendenciaSemanal(sedeActiva.id),
+  ]);
+
+  const sujetosReceta: SujetoEstadistica[] = porReceta.map((s) => ({
+    id: s.subreceta_id,
+    nombre: s.subreceta_nombre,
+    metaLinea: `${s.responsables_distintos} ${s.responsables_distintos === 1 ? "cocinero" : "cocineros"} · ${s.veces_fabricada} ${s.veces_fabricada === 1 ? "vez" : "veces"}`,
+    desviacion_pct: s.desviacion_pct,
+    impacto_monetario: s.impacto_monetario,
+    ingredientes: s.ingredientes,
+    tieneAlerta: s.tieneAlerta,
+  }));
+  const sujetosResponsable: SujetoEstadistica[] = porResponsable.map((s) => ({
+    id: s.usuario_id,
+    nombre: s.usuario_nombre,
+    metaLinea: `${s.veces_fabricada} ${s.veces_fabricada === 1 ? "fabricación" : "fabricaciones"} · ${s.recetas_distintas} ${s.recetas_distintas === 1 ? "receta distinta" : "recetas distintas"}`,
+    desviacion_pct: s.desviacion_pct,
+    impacto_monetario: s.impacto_monetario,
+    ingredientes: s.ingredientes,
+    tieneAlerta: s.tieneAlerta,
+  }));
+
+  const todos = vista === "responsable" ? sujetosResponsable : sujetosReceta;
+  const alertadas = todos.filter((s) => s.tieneAlerta);
+  const sinAlerta = todos.filter((s) => !s.tieneAlerta);
+  const alertadasFiltradas = q ? alertadas.filter((s) => s.nombre.toLowerCase().includes(q)) : alertadas;
+
+  const impactoTotalSede = sujetosReceta.reduce((acc, s) => acc + s.impacto_monetario, 0);
+
+  const hrefVista = (v: "receta" | "responsable") => {
+    const params = new URLSearchParams({ sede: sedeActiva.id, vista: v });
+    return `/fabricaciones/estadisticas?${params.toString()}`;
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -154,9 +358,9 @@ export default async function EstadisticasFabricacionesPage({
         <p className="eyebrow">{sedeActiva.marca_nombre} / {sedeActiva.nombre}</p>
         <h1 className="text-xl font-semibold">Fabricaciones · Estadísticas de consumo</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Una fila por receta: compara el promedio de lo realmente usado contra lo que dice el
-          recetario, a través de todas las fabricaciones registradas, y marca tanto cuando se usa
-          de más como cuando se usa de menos.
+          Compara el promedio de lo realmente usado contra lo que dice el recetario, a través de
+          todas las fabricaciones registradas; marca tanto cuando se usa de más como de menos, y
+          estima el impacto en plata de cada desvío.
         </p>
       </div>
 
@@ -167,156 +371,111 @@ export default async function EstadisticasFabricacionesPage({
         <span className="fab-tab activo">Estadísticas</span>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-4">
         <div className="card p-4">
           <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
             Recetas con fabricaciones
           </p>
-          <p className="mt-2 text-3xl font-bold">{estadistica.length}</p>
+          <p className="mt-2 text-3xl font-bold">{porReceta.length}</p>
         </div>
         <div className="card p-4">
           <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
             Con desvío fuera de margen (±{MARGEN_PCT}%)
           </p>
-          <p className="mt-2 text-3xl font-bold" style={{ color: alertadas.length > 0 ? "#B45309" : "var(--ink)" }}>
-            {alertadas.length}
+          <p className="mt-2 text-3xl font-bold" style={{ color: sujetosReceta.filter((s) => s.tieneAlerta).length > 0 ? "#B45309" : "var(--ink)" }}>
+            {sujetosReceta.filter((s) => s.tieneAlerta).length}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Personas distintas
+          </p>
+          <p className="mt-2 text-3xl font-bold">{porResponsable.length}</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Impacto total estimado
+          </p>
+          <p className="mt-2 text-3xl font-bold" style={{ color: impactoTotalSede >= 0 ? "#B91C1C" : "#047857" }}>
+            {moneyConSigno(impactoTotalSede)}
           </p>
         </div>
       </div>
 
-      {estadistica.length === 0 && (
+      {porReceta.length === 0 && (
         <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
           Todavía no hay suficientes fabricaciones registradas para calcular esta estadística.
         </p>
       )}
 
-      {estadistica.length > 0 && alertadas.length === 0 && (
-        <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
-          Todas las recetas están dentro del margen de tolerancia (±{MARGEN_PCT}%). Ninguna necesita
-          revisión por ahora.
-        </p>
-      )}
+      <TendenciaSemanal puntos={tendencia} />
 
-      {paraGrafico.length > 0 && (
-        <section className="card p-4">
-          <p className="text-sm font-semibold">¿Qué recetas se salen de lo normal?</p>
-          <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-            Desvío % (− de menos | + de más), {paraGrafico.length === estadistica.length ? "todas las recetas" : `las ${paraGrafico.length} que más se salen`}.
-          </p>
-          <div className="mt-4 flex flex-col gap-2">
-            {paraGrafico.map((s) => {
-              const pct = s.desviacion_pct;
-              const ancho = (Math.abs(pct) / maxAbs) * 50;
-              const color = colorBarra(pct);
-              return (
-                <div key={s.subreceta_id} className="grid items-center gap-3" style={{ gridTemplateColumns: "180px 1fr 72px" }}>
-                  <p className="truncate text-xs font-medium" title={s.subreceta_nombre}>
-                    {s.subreceta_nombre}
-                  </p>
-                  <div className="relative h-4 overflow-hidden rounded" style={{ backgroundColor: "var(--line)" }}>
-                    <div className="absolute inset-y-0" style={{ left: "50%", width: "1px", backgroundColor: "var(--muted)" }} />
-                    <div
-                      className="absolute inset-y-0 rounded"
-                      style={
-                        pct >= 0
-                          ? { left: "50%", width: `${ancho}%`, backgroundColor: color }
-                          : { right: "50%", width: `${ancho}%`, backgroundColor: color }
-                      }
-                    />
-                  </div>
-                  <span className="text-right text-xs font-semibold" style={{ color }}>
-                    {conSigno(pct)}
-                  </span>
-                </div>
-              );
-            })}
+      {porReceta.length > 0 && (
+        <>
+          <div className="flex gap-1">
+            <Link href={hrefVista("receta")} className={vista === "receta" ? "fab-tab activo" : "fab-tab"}>
+              Por receta
+            </Link>
+            <Link href={hrefVista("responsable")} className={vista === "responsable" ? "fab-tab activo" : "fab-tab"}>
+              Por responsable
+            </Link>
           </div>
-        </section>
-      )}
 
-      {alertadas.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <div>
-            <p className="text-sm font-semibold">Recetas que conviene revisar</p>
-            <p className="text-xs" style={{ color: "var(--muted)" }}>
-              Ordenadas de mayor a menor desvío.
+          {alertadas.length === 0 && (
+            <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
+              {vista === "receta"
+                ? "Todas las recetas están dentro del margen de tolerancia."
+                : "Todas las personas están dentro del margen de tolerancia."}{" "}
+              (±{MARGEN_PCT}%). Ninguna necesita revisión por ahora.
             </p>
-          </div>
+          )}
 
-          <form method="get" className="flex items-end gap-3">
-            <input type="hidden" name="sede" value={sedeActiva.id} />
-            <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
-              Filtrar receta
-              <input
-                name="q"
-                defaultValue={searchParams.q ?? ""}
-                placeholder="Buscar por nombre..."
-                className="w-64 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
-              />
-            </label>
-            <button type="submit" className="btn-secondary">Filtrar</button>
-            {q && (
-              <Link href={`/fabricaciones/estadisticas?sede=${sedeActiva.id}`} className="text-xs underline" style={{ color: "var(--muted)" }}>
-                Limpiar
-              </Link>
-            )}
-          </form>
+          <GraficoBarras
+            titulo={vista === "receta" ? "¿Qué recetas se salen de lo normal?" : "¿Quién se sale de lo normal?"}
+            subtitulo={`Desvío % (− de menos | + de más), ${alertadas.length <= MAX_BARRAS ? "todas las que tienen alerta" : `las ${MAX_BARRAS} que más se salen`}.`}
+            items={alertadas}
+          />
 
-          <div className="flex flex-col gap-3">
-            {alertadasFiltradas.map((s) => (
-              <section key={s.subreceta_id} className="card overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold">{s.subreceta_nombre}</p>
-                    <p className="text-xs" style={{ color: "var(--muted)" }}>
-                      {s.responsables_distintos} {s.responsables_distintos === 1 ? "cocinero" : "cocineros"} ·{" "}
-                      {s.veces_fabricada} {s.veces_fabricada === 1 ? "vez" : "veces"} · {direccion(s.desviacion_pct)}
-                    </p>
-                    {pista(s.desviacion_pct) && (
-                      <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                        💡 {pista(s.desviacion_pct)}
-                      </p>
-                    )}
-                  </div>
-                  <span className={`${claseChip(s.desviacion_pct)} text-base`}>{conSigno(s.desviacion_pct)}</span>
-                </div>
-                <TablaIngredientes s={s} />
-              </section>
-            ))}
-            {alertadasFiltradas.length === 0 && (
-              <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
-                Ninguna receta con alerta coincide con &quot;{searchParams.q}&quot;.
-              </p>
-            )}
-          </div>
-        </section>
-      )}
+          {alertadas.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-semibold">
+                  {vista === "receta" ? "Recetas que conviene revisar" : "Personas que conviene revisar"}
+                </p>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Ordenadas de mayor a menor desvío.
+                </p>
+              </div>
 
-      {sinAlerta.length > 0 && (
-        <details className="card overflow-hidden">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold" style={{ color: "var(--muted)" }}>
-            Ver el resto de las recetas, dentro del margen ({sinAlerta.length})
-          </summary>
-          <div className="flex flex-col" style={{ borderTop: "1px solid var(--line)" }}>
-            {sinAlerta.map((s) => (
-              <section key={s.subreceta_id} className="border-b" style={{ borderColor: "var(--line)" }}>
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold">{s.subreceta_nombre}</p>
-                    <p className="text-xs" style={{ color: "var(--muted)" }}>
-                      {s.responsables_distintos} {s.responsables_distintos === 1 ? "cocinero" : "cocineros"} ·{" "}
-                      {s.veces_fabricada} {s.veces_fabricada === 1 ? "vez" : "veces"}
-                    </p>
-                  </div>
-                  <span className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-                    {conSigno(s.desviacion_pct)}
-                  </span>
-                </div>
-                <TablaIngredientes s={s} />
-              </section>
-            ))}
-          </div>
-        </details>
+              <form method="get" className="flex items-end gap-3">
+                <input type="hidden" name="sede" value={sedeActiva.id} />
+                <input type="hidden" name="vista" value={vista} />
+                <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
+                  {vista === "receta" ? "Filtrar receta" : "Filtrar persona"}
+                  <input
+                    name="q"
+                    defaultValue={searchParams.q ?? ""}
+                    placeholder="Buscar por nombre..."
+                    className="w-64 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+                  />
+                </label>
+                <button type="submit" className="btn-secondary">Filtrar</button>
+                {q && (
+                  <Link href={hrefVista(vista)} className="text-xs underline" style={{ color: "var(--muted)" }}>
+                    Limpiar
+                  </Link>
+                )}
+              </form>
+
+              <ListaTarjetas items={alertadasFiltradas} q={searchParams.q ?? ""} />
+            </section>
+          )}
+
+          <SeccionSinAlerta
+            titulo={vista === "receta" ? "Ver el resto de las recetas, dentro del margen" : "Ver el resto de las personas, dentro del margen"}
+            items={sinAlerta}
+          />
+        </>
       )}
     </div>
   );
