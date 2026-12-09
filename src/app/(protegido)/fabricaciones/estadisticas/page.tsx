@@ -5,10 +5,11 @@ import {
   listarEstadisticaConsumo,
   listarEstadisticaPorResponsable,
   listarTendenciaSemanal,
+  MARGEN_TOLERANCIA_PCT,
   type EstadisticaIngrediente,
 } from "@/lib/data/fabricaciones";
 
-const MARGEN_PCT = 10;
+const MARGEN_PCT = MARGEN_TOLERANCIA_PCT;
 // Umbral para pintar en rojo ("fuerte") en vez de en ámbar ("moderada") — no
 // venía definido por Mariluz, así que se usó 3 veces el margen normal como
 // criterio simple; si lo quiere distinto, se ajusta acá nomás.
@@ -369,6 +370,9 @@ export default async function EstadisticasFabricacionesPage({
           Historial
         </Link>
         <span className="fab-tab activo">Estadísticas</span>
+        <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
+          Asistente
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">
