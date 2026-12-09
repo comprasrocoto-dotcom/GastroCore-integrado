@@ -273,6 +273,11 @@ export async function eliminarFabricacion(id: string): Promise<{ ok: true } | { 
   return { ok: true };
 }
 
+/** Margen de tolerancia por defecto (±10%) para marcar alerta en las tres
+ * vistas de Estadísticas — exportado para que el Asistente (09/12) use
+ * siempre el mismo número que la pantalla de Estadísticas, sin duplicarlo. */
+export const MARGEN_TOLERANCIA_PCT = 10;
+
 export type EstadisticaIngrediente = {
   nombre_item: string;
   unidad_codigo: string | null;
@@ -493,7 +498,7 @@ function impactoMonetarioTotal(ingredientes: EstadisticaIngrediente[]): number {
  */
 export async function listarEstadisticaConsumo(
   sedeId: string,
-  margenPct = 10
+  margenPct = MARGEN_TOLERANCIA_PCT
 ): Promise<EstadisticaSubreceta[]> {
   const filas = await obtenerFilasCrudasEstadistica(sedeId);
 
@@ -555,7 +560,7 @@ export async function listarEstadisticaConsumo(
  */
 export async function listarEstadisticaPorResponsable(
   sedeId: string,
-  margenPct = 10
+  margenPct = MARGEN_TOLERANCIA_PCT
 ): Promise<EstadisticaResponsable[]> {
   const filas = await obtenerFilasCrudasEstadistica(sedeId);
 
