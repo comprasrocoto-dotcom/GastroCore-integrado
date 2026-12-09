@@ -2276,3 +2276,17 @@ Mariluz mandó el link del "Diagnóstico de Recetas" del sistema viejo de Apps S
 **Las recetas sin alerta no desaparecen.** Quedan en una sección aparte, plegada ("Ver el resto de las recetas, dentro del margen"), para que no se pierda ningún dato — el detalle ingrediente por ingrediente sigue disponible para cualquier receta, tenga o no alerta.
 
 Archivos tocados: `src/lib/data/fabricaciones.ts` (alerta por valor absoluto, conteo de cocineros distintos), `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (rediseño completo: gráfico de barras, buscador, tarjetas con pista y severidad) y `src/app/globals.css` (nueva clase de alerta roja para desvíos fuertes, con su versión en modo oscuro).
+
+## 09/12 — Estadísticas de Fabricaciones: por responsable, impacto en plata y tendencia
+
+Mariluz pidió ir más allá de "qué receta se sale de lo normal": quería poder ver qué persona tiene, en promedio, más desvío, cuánta plata representa eso, y si la situación mejora o empeora con el tiempo. Se agregaron tres cosas nuevas a la misma pantalla de Estadísticas:
+
+**Vista "Por responsable".** Al lado de "Por receta" ahora hay una pestaña "Por responsable" que agrupa el desvío por la persona que fabricó, no por la receta. Muestra lo mismo que la vista por receta (gráfico de barras, tarjetas con alerta, detalle por ingrediente) pero agrupado por cocinero, para que el punto de venta pueda revisar rendimiento por persona.
+
+**Impacto en plata.** Cada receta y cada persona ahora muestra, además del % de desvío, una estimación en pesos de lo que ese desvío representa (ej. "+$18.357"). Se calcula tomando la diferencia entre lo real y lo teórico y multiplicándola por el costo actual del insumo o subreceta. **Supuesto importante:** usa los costos de HOY, no el costo que tenían los insumos el día que se hizo esa fabricación (eso no quedó guardado en ningún lado). Si en algún momento sube o baja mucho el precio de un insumo, el impacto histórico que se muestra va a reflejar el precio de hoy, no el de ese momento. Si Mariluz prefiere que esto funcione distinto, se puede ajustar.
+
+**Tendencia semanal.** Un gráfico nuevo arriba de todo muestra, semana a semana, el promedio del desvío (en valor absoluto) de toda la sede — para responder "¿esto está mejorando o empeorando?". Como todavía hay pocas fabricaciones cargadas, por ahora se ve una sola semana; esto se va a ir llenando a medida que se usa más el sistema. **Supuesto:** la tendencia es de toda la sede en conjunto, no por receta ni por persona, justamente porque con tan pocos datos separarla más no daría un número confiable todavía.
+
+**El punto de venta ya puede ver esto.** No hizo falta tocar permisos: cualquier usuario con el módulo "fabricaciones" habilitado para su sede ya ve esta pantalla tal cual, incluyendo las dos vistas nuevas.
+
+Archivos tocados: `src/lib/data/fabricaciones.ts` (nuevas consultas: por responsable y tendencia semanal, más el cálculo de impacto en plata) y `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pestaña "Por responsable", columna de impacto, gráfico de tendencia).
