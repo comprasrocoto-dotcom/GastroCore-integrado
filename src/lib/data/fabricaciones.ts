@@ -281,6 +281,10 @@ export type EstadisticaIngrediente = {
   desviacion_pct: number;
   veces: number;
   alerta: boolean;
+  /** (total real − total teórico) de este ingrediente × su costo actual
+   * (`insumos.coste` o `subrecetas.costo_unitario`) — ver nota de
+   * `impacto_monetario` más abajo sobre por qué usa el costo DE HOY. */
+  impacto_monetario: number;
 };
 
 export type EstadisticaSubreceta = {
@@ -290,123 +294,238 @@ export type EstadisticaSubreceta = {
   desviacion_pct: number;
   veces_fabricada: number;
   responsables_distintos: number;
+  impacto_monetario: number;
   tieneAlerta: boolean;
 };
 
 /**
- * Estadística "real vs. teórico" por receta (07/12, a pedido de Mariluz:
- * detectar si el consumo de alguna receta se está incrementando respecto
- * a lo que dice el recetario; ajustado el 08/12, dos veces, a pedido de
- * Mariluz, para que se parezca a la pestaña "Recetas" del "Diagnóstico de
- * Recetas" del sistema viejo de Apps Script — Mariluz mandó el link de esa
- * pantalla como referencia de cómo la quiere ver). Por cada subreceta que
- * ya se fabricó al menos una vez, promedia —ingrediente por ingrediente, a
- * través de TODAS sus fabricaciones— la cantidad teórica contra la
- * cantidad real registrada; `desviacion_pct` es el PROMEDIO SIMPLE de esos
- * desvíos por ingrediente (un número por receta, para poder ordenarlas de
- * peor a mejor), y se marca con `alerta`/`tieneAlerta` cuando el VALOR
- * ABSOLUTO de ese promedio supera el margen de tolerancia — igual que el
- * sistema viejo, que marca tanto cuando se usa de más como cuando se usa
- * de menos (confirmado con Mariluz: no se marca cualquier desvío, solo el
- * que supera ese margen, para no alertar por la merma normal de cocina).
- * `responsables_distintos` cuenta cuántos usuarios distintos fabricaron
- * esa receta (el "cocineros" del sistema viejo). El detalle ingrediente
- * por ingrediente sigue disponible en `ingredientes`, para quien quiera
- * ver qué insumo específico está empujando el desvío de la receta.
+ * Igual que `EstadisticaSubreceta`, pero agrupado por responsable en vez
+ * de por receta (09/12, a pedido de Mariluz: "que el punto de venta pueda
+ * revisar qué persona tiene menos rendimiento en los productos"). Mismo
+ * cálculo exacto, solo cambia la clave de agrupación: acá `ingredientes`
+ * junta TODAS las fabricaciones de esa persona, sin importar qué receta
+ * era, para ver en qué insumos puntuales le está yendo peor.
  */
-export async function listarEstadisticaConsumo(
-  sedeId: string,
-  margenPct = 10
-): Promise<EstadisticaSubreceta[]> {
+export type EstadisticaResponsable = {
+  usuario_id: string;
+  usuario_nombre: string;
+  ingredientes: EstadisticaIngrediente[];
+  desviacion_pct: number;
+  veces_fabricada: number;
+  recetas_distintas: number;
+  impacto_monetario: number;
+  tieneAlerta: boolean;
+};
+
+/** Un punto de la tendencia semanal (09/12, a pedido de Mariluz: "ver la
+ * tendencia en el tiempo"). Agregado de TODA la sede, no por receta —
+ * con el poco volumen que hay todavía por receta/semana el dato queda
+ * demasiado ruidoso; esto responde "¿el problema en general está
+ * mejorando o empeorando?". `desviacion_abs_promedio` es el promedio,
+ * entre todas las fabricaciones de esa semana, del desvío absoluto de
+ * cada una (el promedio de |desvío| de sus propios ingredientes) — un
+ * número que sube sin importar si el desvío fue de más o de menos. */
+export type PuntoTendenciaSemanal = {
+  /** Lunes de esa semana, YYYY-MM-DD. */
+  semana_inicio: string;
+  desviacion_abs_promedio: number;
+  fabricaciones: number;
+};
+
+type FilaCrudaEstadistica = {
+  fabricacionId: string;
+  fecha: string;
+  subrecetaId: string;
+  subrecetaNombre: string;
+  usuarioId: string;
+  usuarioNombre: string;
+  nombreItem: string;
+  unidadCodigo: string | null;
+  cantidadTeorica: number;
+  cantidadReal: number;
+  /** Costo unitario ACTUAL (de hoy) del insumo o subreceta de esta línea,
+   * `insumos.coste` o `subrecetas.costo_unitario` según corresponda. NO
+   * es el costo que tenía el insumo el día que se fabricó — eso no se
+   * guardó en `fabricaciones_ingredientes` — así que `impacto_monetario`
+   * en todo este archivo es una estimación con los costos de HOY
+   * aplicados al desvío histórico, no el costo real de cada momento. */
+  costoUnitarioActual: number;
+};
+
+/**
+ * Trae, en una sola consulta, cada línea de ingrediente de cada
+ * fabricación de la sede — es la base compartida de la que se arman las
+ * tres vistas de Estadísticas (`listarEstadisticaConsumo`,
+ * `listarEstadisticaPorResponsable` y `listarTendenciaSemanal`), para no
+ * repetir la consulta ni la lógica de armado tres veces.
+ */
+async function obtenerFilasCrudasEstadistica(sedeId: string): Promise<FilaCrudaEstadistica[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("fabricaciones_ingredientes")
     .select(
-      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, fabricaciones!inner(id, subreceta_id, sede_id, usuario_id, subrecetas(nombre))"
+      "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, tipo_item, insumos(coste), subrecetas!subreceta_id(costo_unitario), fabricaciones!inner(id, fecha, subreceta_id, sede_id, usuario_id, subrecetas(nombre), usuarios(nombre))"
     )
     .eq("fabricaciones.sede_id", sedeId);
 
   if (error || !data) return [];
 
-  type Acumulado = {
-    nombre_item: string;
-    unidad_codigo: string | null;
-    sumaTeorica: number;
-    sumaReal: number;
-    n: number;
-  };
+  const filas: FilaCrudaEstadistica[] = [];
+  for (const fila of data) {
+    const fab = fila.fabricaciones as unknown as {
+      id: string;
+      fecha: string;
+      subreceta_id: string | null;
+      usuario_id: string | null;
+      subrecetas: { nombre: string } | null;
+      usuarios: { nombre: string } | null;
+    };
+    if (!fab?.subreceta_id || !fab.usuario_id) continue;
+
+    const insumo = fila.insumos as unknown as { coste: number } | null;
+    const subrecetaIngrediente = fila.subrecetas as unknown as { costo_unitario: number } | null;
+    const costoUnitarioActual =
+      fila.tipo_item === "insumo"
+        ? Number(insumo?.coste ?? 0)
+        : Number(subrecetaIngrediente?.costo_unitario ?? 0);
+
+    filas.push({
+      fabricacionId: fab.id,
+      fecha: fab.fecha,
+      subrecetaId: fab.subreceta_id,
+      subrecetaNombre: fab.subrecetas?.nombre ?? "—",
+      usuarioId: fab.usuario_id,
+      usuarioNombre: fab.usuarios?.nombre ?? "—",
+      nombreItem: fila.nombre_item as string,
+      unidadCodigo: fila.unidad_codigo as string | null,
+      cantidadTeorica: Number(fila.cantidad_teorica),
+      cantidadReal: Number(fila.cantidad_real),
+      costoUnitarioActual,
+    });
+  }
+  return filas;
+}
+
+type AcumuladoIngrediente = {
+  nombre_item: string;
+  unidad_codigo: string | null;
+  sumaTeorica: number;
+  sumaReal: number;
+  n: number;
+  costoUnitarioActual: number;
+};
+
+/** Arma la lista de `EstadisticaIngrediente` a partir de un grupo de
+ * filas crudas (de una receta, o de un responsable) — ver el comentario
+ * de `FilaCrudaEstadistica.costoUnitarioActual` sobre el impacto en plata. */
+function construirEstadisticaIngredientes(
+  filas: FilaCrudaEstadistica[],
+  margenPct: number
+): EstadisticaIngrediente[] {
+  const porIngrediente = new Map<string, AcumuladoIngrediente>();
+  for (const fila of filas) {
+    const clave = `${fila.nombreItem}|${fila.unidadCodigo ?? ""}`;
+    if (!porIngrediente.has(clave)) {
+      porIngrediente.set(clave, {
+        nombre_item: fila.nombreItem,
+        unidad_codigo: fila.unidadCodigo,
+        sumaTeorica: 0,
+        sumaReal: 0,
+        n: 0,
+        costoUnitarioActual: fila.costoUnitarioActual,
+      });
+    }
+    const acumulado = porIngrediente.get(clave)!;
+    acumulado.sumaTeorica += fila.cantidadTeorica;
+    acumulado.sumaReal += fila.cantidadReal;
+    acumulado.n += 1;
+  }
+
+  const ingredientes: EstadisticaIngrediente[] = [];
+  for (const acumulado of porIngrediente.values()) {
+    const promedioTeorico = acumulado.sumaTeorica / acumulado.n;
+    const promedioReal = acumulado.sumaReal / acumulado.n;
+    const desviacionPct =
+      promedioTeorico > 0 ? ((promedioReal - promedioTeorico) / promedioTeorico) * 100 : 0;
+    ingredientes.push({
+      nombre_item: acumulado.nombre_item,
+      unidad_codigo: acumulado.unidad_codigo,
+      promedio_teorico: promedioTeorico,
+      promedio_real: promedioReal,
+      desviacion_pct: desviacionPct,
+      veces: acumulado.n,
+      alerta: Math.abs(desviacionPct) > margenPct,
+      impacto_monetario: (acumulado.sumaReal - acumulado.sumaTeorica) * acumulado.costoUnitarioActual,
+    });
+  }
+  ingredientes.sort((a, b) => Math.abs(b.desviacion_pct) - Math.abs(a.desviacion_pct));
+  return ingredientes;
+}
+
+function promedioDesviacion(ingredientes: EstadisticaIngrediente[]): number {
+  if (ingredientes.length === 0) return 0;
+  return ingredientes.reduce((acc, i) => acc + i.desviacion_pct, 0) / ingredientes.length;
+}
+
+function impactoMonetarioTotal(ingredientes: EstadisticaIngrediente[]): number {
+  return ingredientes.reduce((acc, i) => acc + i.impacto_monetario, 0);
+}
+
+/**
+ * Estadística "real vs. teórico" por receta (07/12, a pedido de Mariluz:
+ * detectar si el consumo de alguna receta se está incrementando respecto
+ * a lo que dice el recetario; ajustado el 08/12 y el 09/12, a pedido de
+ * Mariluz, para que se parezca a la pestaña "Recetas" del "Diagnóstico de
+ * Recetas" del sistema viejo de Apps Script, y para sumar el impacto en
+ * plata). Por cada subreceta que ya se fabricó al menos una vez, promedia
+ * —ingrediente por ingrediente, a través de TODAS sus fabricaciones— la
+ * cantidad teórica contra la cantidad real registrada; `desviacion_pct` es
+ * el PROMEDIO SIMPLE de esos desvíos por ingrediente (un número por
+ * receta, para poder ordenarlas de peor a mejor), y se marca con
+ * `alerta`/`tieneAlerta` cuando el VALOR ABSOLUTO de ese promedio supera
+ * el margen de tolerancia — igual que el sistema viejo, que marca tanto
+ * cuando se usa de más como cuando se usa de menos (confirmado con
+ * Mariluz: no se marca cualquier desvío, solo el que supera ese margen,
+ * para no alertar por la merma normal de cocina). `responsables_distintos`
+ * cuenta cuántos usuarios distintos fabricaron esa receta (el "cocineros"
+ * del sistema viejo). El detalle ingrediente por ingrediente sigue
+ * disponible en `ingredientes`.
+ */
+export async function listarEstadisticaConsumo(
+  sedeId: string,
+  margenPct = 10
+): Promise<EstadisticaSubreceta[]> {
+  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+
   const porSubreceta = new Map<
     string,
     {
       nombre: string;
-      porIngrediente: Map<string, Acumulado>;
+      filas: FilaCrudaEstadistica[];
       fabricacionIds: Set<string>;
       responsableIds: Set<string>;
     }
   >();
 
-  for (const fila of data) {
-    const fab = fila.fabricaciones as unknown as {
-      id: string;
-      subreceta_id: string;
-      usuario_id: string | null;
-      subrecetas: { nombre: string } | null;
-    };
-    if (!fab?.subreceta_id) continue;
-
-    if (!porSubreceta.has(fab.subreceta_id)) {
-      porSubreceta.set(fab.subreceta_id, {
-        nombre: fab.subrecetas?.nombre ?? "—",
-        porIngrediente: new Map(),
+  for (const fila of filas) {
+    if (!porSubreceta.has(fila.subrecetaId)) {
+      porSubreceta.set(fila.subrecetaId, {
+        nombre: fila.subrecetaNombre,
+        filas: [],
         fabricacionIds: new Set(),
         responsableIds: new Set(),
       });
     }
-    const grupo = porSubreceta.get(fab.subreceta_id)!;
-    if (fab.id) grupo.fabricacionIds.add(fab.id);
-    if (fab.usuario_id) grupo.responsableIds.add(fab.usuario_id);
-
-    const clave = `${fila.nombre_item}|${fila.unidad_codigo ?? ""}`;
-    if (!grupo.porIngrediente.has(clave)) {
-      grupo.porIngrediente.set(clave, {
-        nombre_item: fila.nombre_item as string,
-        unidad_codigo: fila.unidad_codigo as string | null,
-        sumaTeorica: 0,
-        sumaReal: 0,
-        n: 0,
-      });
-    }
-    const acumulado = grupo.porIngrediente.get(clave)!;
-    acumulado.sumaTeorica += Number(fila.cantidad_teorica);
-    acumulado.sumaReal += Number(fila.cantidad_real);
-    acumulado.n += 1;
+    const grupo = porSubreceta.get(fila.subrecetaId)!;
+    grupo.filas.push(fila);
+    grupo.fabricacionIds.add(fila.fabricacionId);
+    grupo.responsableIds.add(fila.usuarioId);
   }
 
   const resultado: EstadisticaSubreceta[] = [];
   for (const [subrecetaId, grupo] of porSubreceta) {
-    const ingredientes: EstadisticaIngrediente[] = [];
-    for (const acumulado of grupo.porIngrediente.values()) {
-      const promedioTeorico = acumulado.sumaTeorica / acumulado.n;
-      const promedioReal = acumulado.sumaReal / acumulado.n;
-      const desviacionPct =
-        promedioTeorico > 0 ? ((promedioReal - promedioTeorico) / promedioTeorico) * 100 : 0;
-      ingredientes.push({
-        nombre_item: acumulado.nombre_item,
-        unidad_codigo: acumulado.unidad_codigo,
-        promedio_teorico: promedioTeorico,
-        promedio_real: promedioReal,
-        desviacion_pct: desviacionPct,
-        veces: acumulado.n,
-        alerta: Math.abs(desviacionPct) > margenPct,
-      });
-    }
-    ingredientes.sort((a, b) => Math.abs(b.desviacion_pct) - Math.abs(a.desviacion_pct));
-
-    const desviacionPromedio =
-      ingredientes.length > 0
-        ? ingredientes.reduce((acc, i) => acc + i.desviacion_pct, 0) / ingredientes.length
-        : 0;
-
+    const ingredientes = construirEstadisticaIngredientes(grupo.filas, margenPct);
+    const desviacionPromedio = promedioDesviacion(ingredientes);
     resultado.push({
       subreceta_id: subrecetaId,
       subreceta_nombre: grupo.nombre,
@@ -414,6 +533,7 @@ export async function listarEstadisticaConsumo(
       desviacion_pct: desviacionPromedio,
       veces_fabricada: grupo.fabricacionIds.size,
       responsables_distintos: grupo.responsableIds.size,
+      impacto_monetario: impactoMonetarioTotal(ingredientes),
       tieneAlerta: Math.abs(desviacionPromedio) > margenPct,
     });
   }
@@ -424,6 +544,121 @@ export async function listarEstadisticaConsumo(
       a.subreceta_nombre.localeCompare(b.subreceta_nombre)
   );
   return resultado;
+}
+
+/**
+ * Lo mismo que `listarEstadisticaConsumo`, pero agrupado por responsable
+ * en vez de por receta (09/12, a pedido de Mariluz — ver el comentario de
+ * `EstadisticaResponsable`). Útil para que el encargado de un punto de
+ * venta vea qué persona tiene, en promedio, el desvío más grande (de más
+ * o de menos) en lo que fabrica.
+ */
+export async function listarEstadisticaPorResponsable(
+  sedeId: string,
+  margenPct = 10
+): Promise<EstadisticaResponsable[]> {
+  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+
+  const porResponsable = new Map<
+    string,
+    {
+      nombre: string;
+      filas: FilaCrudaEstadistica[];
+      fabricacionIds: Set<string>;
+      subrecetaIds: Set<string>;
+    }
+  >();
+
+  for (const fila of filas) {
+    if (!porResponsable.has(fila.usuarioId)) {
+      porResponsable.set(fila.usuarioId, {
+        nombre: fila.usuarioNombre,
+        filas: [],
+        fabricacionIds: new Set(),
+        subrecetaIds: new Set(),
+      });
+    }
+    const grupo = porResponsable.get(fila.usuarioId)!;
+    grupo.filas.push(fila);
+    grupo.fabricacionIds.add(fila.fabricacionId);
+    grupo.subrecetaIds.add(fila.subrecetaId);
+  }
+
+  const resultado: EstadisticaResponsable[] = [];
+  for (const [usuarioId, grupo] of porResponsable) {
+    const ingredientes = construirEstadisticaIngredientes(grupo.filas, margenPct);
+    const desviacionPromedio = promedioDesviacion(ingredientes);
+    resultado.push({
+      usuario_id: usuarioId,
+      usuario_nombre: grupo.nombre,
+      ingredientes,
+      desviacion_pct: desviacionPromedio,
+      veces_fabricada: grupo.fabricacionIds.size,
+      recetas_distintas: grupo.subrecetaIds.size,
+      impacto_monetario: impactoMonetarioTotal(ingredientes),
+      tieneAlerta: Math.abs(desviacionPromedio) > margenPct,
+    });
+  }
+
+  resultado.sort(
+    (a, b) =>
+      Math.abs(b.desviacion_pct) - Math.abs(a.desviacion_pct) ||
+      a.usuario_nombre.localeCompare(b.usuario_nombre)
+  );
+  return resultado;
+}
+
+/** Lunes (en UTC) de la semana de `fechaIso`, como "YYYY-MM-DD". */
+function lunesDeLaSemana(fechaIso: string): string {
+  const fecha = new Date(fechaIso);
+  const d = new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()));
+  const dia = d.getUTCDay(); // 0 = domingo … 6 = sábado
+  const offset = dia === 0 ? -6 : 1 - dia; // lunes = 1
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Tendencia semanal del desvío, para toda la sede (09/12, a pedido de
+ * Mariluz: "ver la tendencia en el tiempo" — ver el comentario de
+ * `PuntoTendenciaSemanal` sobre por qué es agregado de toda la sede y no
+ * por receta). Con poco volumen todavía va a verse con pocas semanas —
+ * se va llenando solo a medida que se cargan más fabricaciones.
+ */
+export async function listarTendenciaSemanal(sedeId: string): Promise<PuntoTendenciaSemanal[]> {
+  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+
+  const porFabricacion = new Map<string, { fecha: string; desviacionesAbs: number[] }>();
+  for (const fila of filas) {
+    if (!porFabricacion.has(fila.fabricacionId)) {
+      porFabricacion.set(fila.fabricacionId, { fecha: fila.fecha, desviacionesAbs: [] });
+    }
+    const desviacionPct =
+      fila.cantidadTeorica > 0
+        ? ((fila.cantidadReal - fila.cantidadTeorica) / fila.cantidadTeorica) * 100
+        : 0;
+    porFabricacion.get(fila.fabricacionId)!.desviacionesAbs.push(Math.abs(desviacionPct));
+  }
+
+  const porSemana = new Map<string, { suma: number; n: number }>();
+  for (const { fecha, desviacionesAbs } of porFabricacion.values()) {
+    if (desviacionesAbs.length === 0) continue;
+    const promedioFabricacion =
+      desviacionesAbs.reduce((a, b) => a + b, 0) / desviacionesAbs.length;
+    const semana = lunesDeLaSemana(fecha);
+    if (!porSemana.has(semana)) porSemana.set(semana, { suma: 0, n: 0 });
+    const grupo = porSemana.get(semana)!;
+    grupo.suma += promedioFabricacion;
+    grupo.n += 1;
+  }
+
+  return Array.from(porSemana.entries())
+    .map(([semana_inicio, { suma, n }]) => ({
+      semana_inicio,
+      desviacion_abs_promedio: suma / n,
+      fabricaciones: n,
+    }))
+    .sort((a, b) => a.semana_inicio.localeCompare(b.semana_inicio));
 }
 
 export type DetalleFabricacion = {
