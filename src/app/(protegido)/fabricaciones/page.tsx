@@ -63,6 +63,9 @@ export default async function FabricacionesPage({
         <Link href={`/fabricaciones/estadisticas?sede=${sedeActiva.id}`} className="fab-tab">
           Estadísticas
         </Link>
+        <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
+          Asistente
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
