@@ -99,6 +99,33 @@ function estilizarEncabezadoColumnas(fila: ExcelJS.Row) {
   });
 }
 
+/** Nombre reservado por Excel: ninguna hoja puede llamarse así. */
+const NOMBRES_HOJA_RESERVADOS = new Set(["History"]);
+
+/** Normaliza el nombre de una familia a un nombre de hoja válido para Excel
+ * (10/12, a pedido de Mariluz: una hoja por familia en vez de una sola hoja
+ * "Recetas"): sin los caracteres que Excel prohíbe en nombres de hoja
+ * (`: \ / ? * [ ]`), máximo 31 caracteres, y sin chocar con otra hoja ya
+ * creada en el mismo libro (si hay un choque — dos familias que quedan
+ * igual después de sanear, o una familia llamada igual que "Portada" o
+ * "Subrecetas" — se le agrega un sufijo numérico). `usadas` se compara en
+ * minúsculas porque Excel no distingue mayúsculas/minúsculas entre hojas. */
+function nombreHojaValido(nombre: string, usadas: Set<string>): string {
+  let base = nombre.replace(/[:\\/?*[\]]/g, "-").trim();
+  if (!base || NOMBRES_HOJA_RESERVADOS.has(base)) base = "Familia";
+  base = base.slice(0, 31);
+
+  let candidato = base;
+  let sufijo = 2;
+  while (usadas.has(candidato.toLowerCase())) {
+    const textoSufijo = ` (${sufijo})`;
+    candidato = base.slice(0, 31 - textoSufijo.length) + textoSufijo;
+    sufijo++;
+  }
+  usadas.add(candidato.toLowerCase());
+  return candidato;
+}
+
 /** Arma una hoja de bloques (una por receta o por subreceta): cada bloque
  * tiene un título con fondo de color (azul para recetas, ámbar para
  * subrecetas — igual que el Excel viejo, que también distingue el color
@@ -180,6 +207,15 @@ function armarHojaBloques(
  * acá: el Excel viejo no las tiene, y Mariluz pidió calcar esa estructura
  * "tal cual". Se puede seguir descargando cada ficha en PDF por separado
  * desde el detalle de cada receta, como ya existía.
+ *
+ * **Una hoja por familia (10/12).** Mariluz pidió que, en vez de una sola
+ * hoja "Recetas" con todos los bloques juntos, cada familia (ej. SODAS,
+ * CEVICHES) quede en su propia hoja — así es más fácil de navegar cuando
+ * hay muchas recetas. Las recetas sin familia asignada quedan juntas en
+ * una hoja aparte, "Sin familia", al final. El orden de las hojas es
+ * alfabético por nombre de familia. Las subrecetas no tienen familia en la
+ * base de datos (es un dato que hoy solo existe para recetas), así que la
+ * hoja "Subrecetas" se mantiene como una sola, igual que antes.
  */
 export async function generarExcelRecetario(datos: {
   sedeNombre: string;
@@ -229,7 +265,7 @@ export async function generarExcelRecetario(datos: {
   shPortada.getCell("B6").value = `Generado: ${generado}   ·   ${detalles.join("   ·   ")}`;
   shPortada.getCell("B6").font = { size: 9, color: { argb: GRIS_GENERADO } };
 
-  // --- Hoja "Recetas" ---
+  // --- Hojas "Recetas", una por familia ---
   const ingredientesPorReceta = new Map<string, LineaIngrediente[]>();
   ingredientesRecetas.forEach((i) => {
     const lista = ingredientesPorReceta.get(i.duenoNombre) ?? [];
@@ -237,23 +273,43 @@ export async function generarExcelRecetario(datos: {
     ingredientesPorReceta.set(i.duenoNombre, lista);
   });
 
-  const bloquesRecetas = recetas.map((r) => {
-    const fc = r.precio_real ? foodCost(r.costo_porcion, r.precio_real, r.iva) : 0;
-    const rendimiento = r.rendimiento ?? 1;
-    const partes = [
-      `${miles(rendimiento)} porción(es)`,
-      `Costo del plato $${miles(r.costo_porcion)}`,
-      r.precio_real !== null ? `Precio real $${miles(r.precio_real)}` : null,
-      r.precio_real !== null ? `Food Cost ${porcentajeFoodCost(fc)}` : null,
-    ].filter((p): p is string => p !== null);
-
-    return {
-      titulo: r.familia_nombre ? `${r.nombre}   ·   ${r.familia_nombre}` : r.nombre,
-      subtitulo: partes.join("   ·   "),
-      ingredientes: ingredientesPorReceta.get(r.nombre) ?? [],
-    };
+  const SIN_FAMILIA = "Sin familia";
+  const recetasPorFamilia = new Map<string, RecetaFila[]>();
+  recetas.forEach((r) => {
+    const clave = r.familia_nombre ?? SIN_FAMILIA;
+    const lista = recetasPorFamilia.get(clave) ?? [];
+    lista.push(r);
+    recetasPorFamilia.set(clave, lista);
   });
-  armarHojaBloques(wb, "Recetas", bloquesRecetas, unidadesPorCodigo, AZUL);
+
+  // Alfabético por nombre de familia, dejando "Sin familia" siempre al final.
+  const nombresFamiliaOrdenados = Array.from(recetasPorFamilia.keys()).sort((a, b) => {
+    if (a === SIN_FAMILIA) return 1;
+    if (b === SIN_FAMILIA) return -1;
+    return a.localeCompare(b, "es");
+  });
+
+  const hojasUsadas = new Set<string>(["portada", "subrecetas"]);
+  nombresFamiliaOrdenados.forEach((nombreFamilia) => {
+    const bloques = recetasPorFamilia.get(nombreFamilia)!.map((r) => {
+      const fc = r.precio_real ? foodCost(r.costo_porcion, r.precio_real, r.iva) : 0;
+      const rendimiento = r.rendimiento ?? 1;
+      const partes = [
+        `${miles(rendimiento)} porción(es)`,
+        `Costo del plato $${miles(r.costo_porcion)}`,
+        r.precio_real !== null ? `Precio real $${miles(r.precio_real)}` : null,
+        r.precio_real !== null ? `Food Cost ${porcentajeFoodCost(fc)}` : null,
+      ].filter((p): p is string => p !== null);
+
+      return {
+        titulo: r.nombre,
+        subtitulo: partes.join("   ·   "),
+        ingredientes: ingredientesPorReceta.get(r.nombre) ?? [],
+      };
+    });
+    const nombreHoja = nombreHojaValido(nombreFamilia, hojasUsadas);
+    armarHojaBloques(wb, nombreHoja, bloques, unidadesPorCodigo, AZUL);
+  });
 
   // --- Hoja "Subrecetas" ---
   const ingredientesPorSubreceta = new Map<string, LineaIngrediente[]>();
