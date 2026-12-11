@@ -58,13 +58,20 @@ export async function crearFabricacion(
   }
 
   const observacion = String(formData.get("observacion") ?? "").trim();
-  if (!observacion) {
-    return { error: "La observación es obligatoria: contá cómo salió la preparación." };
-  }
 
   const lineas = parsearLineas(formData);
   if (lineas === null) {
     return { error: "No se pudo leer el detalle de ingredientes." };
+  }
+
+  // (11/12, a pedido de Mariluz) La observación solo es obligatoria cuando
+  // algún insumo quedó con cantidad real 0 — esta validación tiene que
+  // repetirse acá, del lado del servidor, porque el `required` del
+  // formulario (FabricacionForm.tsx) es solo una ayuda visual: alguien
+  // podría saltarla enviando el formulario igual.
+  const algunInsumoEnCero = lineas.some((l) => l.cantidadReal === 0);
+  if (algunInsumoEnCero && !observacion) {
+    return { error: "Algún insumo quedó en 0: contá en la observación qué pasó." };
   }
 
   const resultado = await crearFabricacionConIngredientes({
@@ -74,7 +81,7 @@ export async function crearFabricacion(
     cantidadPreparada,
     unidadCodigo: String(formData.get("unidad_codigo") ?? "") || null,
     rendimientoTeorico: Number(formData.get("rendimiento_teorico") ?? 0) || null,
-    observacion,
+    observacion: observacion || null,
     lineas,
   });
 
