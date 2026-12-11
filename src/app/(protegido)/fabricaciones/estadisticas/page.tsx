@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
+import { getSedesVisibles, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
 import {
   listarEstadisticaConsumo,
   listarEstadisticaPorResponsable,
@@ -316,10 +316,12 @@ export default async function EstadisticasFabricacionesPage({
   const vista = searchParams.vista === "responsable" ? "responsable" : "receta";
   const q = (searchParams.q ?? "").trim().toLowerCase();
 
+  const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
+
   const [porReceta, porResponsable, tendencia] = await Promise.all([
-    listarEstadisticaConsumo(sedeActiva.id, MARGEN_PCT),
-    listarEstadisticaPorResponsable(sedeActiva.id, MARGEN_PCT),
-    listarTendenciaSemanal(sedeActiva.id),
+    listarEstadisticaConsumo(sedeIds, MARGEN_PCT),
+    listarEstadisticaPorResponsable(sedeIds, MARGEN_PCT),
+    listarTendenciaSemanal(sedeIds),
   ]);
 
   const sujetosReceta: SujetoEstadistica[] = porReceta.map((s) => ({
