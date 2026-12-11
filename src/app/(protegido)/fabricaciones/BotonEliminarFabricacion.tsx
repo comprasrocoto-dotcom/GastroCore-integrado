@@ -14,11 +14,15 @@ export default function BotonEliminarFabricacion({
   id,
   sedeId,
   etiqueta,
+  volverTodas = false,
   className = "fab-btn-eliminar",
 }: {
   id: string;
   sedeId: string;
   etiqueta: string;
+  /** Si el historial estaba mostrando "todas las marcas juntas" (11/12) al
+   * eliminar, volver ahí mismo en vez de perder ese estado. */
+  volverTodas?: boolean;
   className?: string;
 }) {
   return (
@@ -36,6 +40,7 @@ export default function BotonEliminarFabricacion({
     >
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="sede_id" value={sedeId} />
+      {volverTodas && <input type="hidden" name="todas" value="1" />}
       <button type="submit" className={className}>
         Eliminar
       </button>
