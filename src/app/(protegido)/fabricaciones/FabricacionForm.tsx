@@ -61,6 +61,13 @@ export default function FabricacionForm({
 
   const sedeParaGuardar = sedesFisicas.length > 0 ? sedeFisicaId : sedeId;
 
+  // (11/12, a pedido de Mariluz) La observación solo es obligatoria cuando
+  // algún insumo quedó con cantidad real 0 — ya sea porque realmente no se
+  // usó nada de ese insumo, o porque se olvidaron de cargarlo (las líneas
+  // arrancan en 0 hasta que se editan). En cualquier otro caso queda
+  // opcional, como un comentario libre.
+  const algunInsumoEnCero = useMemo(() => lineas.some((l) => l.cantidadReal === 0), [lineas]);
+
   const subrecetaElegida = useMemo(
     () => subrecetas.find((s) => s.id === subrecetaId) ?? null,
     [subrecetas, subrecetaId]
@@ -106,8 +113,8 @@ export default function FabricacionForm({
       e.preventDefault();
       return;
     }
-    if (!observacion.trim()) {
-      setErrorLocal("La observación es obligatoria: contá cómo salió la preparación.");
+    if (algunInsumoEnCero && !observacion.trim()) {
+      setErrorLocal("Algún insumo quedó en 0: contá en la observación qué pasó.");
       e.preventDefault();
       return;
     }
@@ -183,14 +190,18 @@ export default function FabricacionForm({
 
         <label className="flex flex-col gap-1 lg:col-span-2">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Observación <span style={{ color: "var(--danger)" }}>*</span>
+            Observación {algunInsumoEnCero && <span style={{ color: "var(--danger)" }}>*</span>}
           </span>
           <textarea
             value={observacion}
             onChange={(e) => setObservacion(e.target.value)}
-            required
+            required={algunInsumoEnCero}
             rows={2}
-            placeholder="Contá cómo salió la preparación (obligatorio)..."
+            placeholder={
+              algunInsumoEnCero
+                ? "Algún insumo quedó en 0: contá qué pasó (obligatorio)..."
+                : "Contá cómo salió la preparación (opcional)..."
+            }
             className="rounded-md border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
           />
         </label>
