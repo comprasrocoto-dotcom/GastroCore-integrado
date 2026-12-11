@@ -2363,3 +2363,15 @@ Mariluz reportó que, al abrir una subreceta desde el Recetario (ej. "SUB. SALSA
 **Nota aparte, para la próxima:** Mariluz también preguntó por qué el usuario de Cesar (perfil solo "Cocina") estaba viendo recetas de Bar en el Recetario. Ya se encontró la causa exacta — es un problema distinto, de cómo está cargado el "centro de costo" de las subrecetas — y se le va a mandar una propuesta concreta para resolverlo, junto con la opción de subir archivo plano de ingredientes que también pidió.
 
 Archivos tocados: `src/lib/data/recetario.ts`, `src/lib/pdf/receta.ts`, `src/app/(protegido)/recetas/[id]/pdf/route.ts`.
+
+## Recetas y Subrecetas: subir ingredientes desde un archivo (12/12)
+
+Mariluz había pedido poder cargar los ingredientes de una receta o subreceta desde un archivo plano (el export de Hiopos/ERP), en vez de agregarlos uno por uno a mano, para las recetas que ya traen muchos ingredientes. Se confirmó con ella el diseño antes de construirlo: el archivo se previsualiza fila por fila, cada ingrediente se intenta emparejar automáticamente por nombre exacto contra los insumos/subrecetas que ya existen en el sistema, y las filas que no coinciden se resuelven a mano con el mismo buscador que ya se usa para agregar ingredientes uno por uno (igual que el importador de costos que ya existe en Insumos).
+
+**Dónde aparece.** El botón "📄 Subir archivo plano" está justo al lado de "+ Agregar ingrediente", tanto en "Nueva receta" (y al editar una receta existente) como en "Nueva subreceta" (y al editar una existente) — dentro de la misma pantalla donde se está cargando esa receta o subreceta, no en una pantalla aparte.
+
+**Qué columnas lee.** El archivo es un CSV separado por punto y coma, con columnas "Artículo", "Unidades Netas", "Unidad Medida", "% Merma" y "Unidades" (más una fila de totales al final que se ignora). "Artículo" se usa para buscar la coincidencia por nombre, "Unidades Netas" pasa a ser la Cantidad y "% Merma" la Merma de esa línea; "Unidades" no se guarda, solo se usa para avisar con una alerta si no coincide con lo que da Cantidad/Merma, por si el archivo tiene un dato raro. El costo nunca se toma del archivo: cada línea usa el costo actual del insumo o subreceta ya cargado en el sistema, como siempre.
+
+**Qué pasa al confirmar.** Las filas que sí tienen un insumo o subreceta elegido (automático o a mano) se agregan a la tabla de Ingredientes tal cual se hubieran cargado uno por uno — no se guarda nada en la base de datos todavía, eso sigue pasando recién cuando se guarda la receta o subreceta completa, como siempre. Las filas que se dejan sin resolver simplemente no se importan.
+
+Archivo nuevo: `src/components/ImportarIngredientesArchivo.tsx`. Archivos tocados: `src/app/(protegido)/subrecetas/SubrecetaForm.tsx`, `src/app/(protegido)/recetas/RecetaForm.tsx`.
