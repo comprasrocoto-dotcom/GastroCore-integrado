@@ -5,6 +5,7 @@ import { useFormState, useFormStatus } from "react-dom";
 import { crearFabricacion, type EstadoFabricacion } from "./actions";
 import { CampoNumero } from "@/components/CampoNumero";
 import SubrecetaAutocomplete from "@/components/SubrecetaAutocomplete";
+import GuiaRapidaFabricacion from "./GuiaRapidaFabricacion";
 import type { OpcionSubrecetaFabricar, IngredienteTeorico } from "@/lib/data/fabricaciones";
 import type { SedeFisica } from "@/lib/data/sedes";
 
@@ -57,7 +58,9 @@ export default function FabricacionForm({
   const [observacion, setObservacion] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [sedeFisicaId, setSedeFisicaId] = useState("");
+  const [numeroErp, setNumeroErp] = useState("");
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  const [mostrarGuia, setMostrarGuia] = useState(false);
 
   const sedeParaGuardar = sedesFisicas.length > 0 ? sedeFisicaId : sedeId;
 
@@ -129,7 +132,20 @@ export default function FabricacionForm({
       <input type="hidden" name="unidad_codigo" value={subrecetaElegida?.unidad_codigo ?? ""} />
       <input type="hidden" name="rendimiento_teorico" value={subrecetaElegida?.rendimiento ?? ""} />
       <input type="hidden" name="observacion" value={observacion} />
+      <input type="hidden" name="numero_erp" value={numeroErp} />
       <input type="hidden" name="ingredientes_json" value={ingredientesJson} />
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setMostrarGuia(true)}
+          className="text-sm text-slate-500 hover:underline"
+        >
+          ℹ️ Guía rápida
+        </button>
+      </div>
+
+      {mostrarGuia && <GuiaRapidaFabricacion onCerrar={() => setMostrarGuia(false)} />}
 
       <div className="card grid gap-4 p-5 lg:grid-cols-2">
         {sedesFisicas.length > 0 && (
@@ -166,7 +182,18 @@ export default function FabricacionForm({
         </label>
 
         <div className="rounded-xl bg-[#F8FAFC] p-3 lg:col-span-2">
-          <div className="grid gap-3 sm:grid-cols-3">
+          {/* Mismas 5 "fichas" que mostraba el "Registro de Recetas" viejo
+              de Apps Script (Referencia/Código/Unidad/Rendimiento/Cantidad
+              Preparada) — 11/12, a pedido de Mariluz. */}
+          <div className="grid gap-3 sm:grid-cols-5">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Referencia</p>
+              <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.etiqueta ?? "—"}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Código</p>
+              <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.codigo ?? "—"}</p>
+            </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Unidad de medida</p>
               <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.unidad_codigo ?? "—"}</p>
@@ -187,6 +214,19 @@ export default function FabricacionForm({
             </div>
           </div>
         </div>
+
+        <label className="flex flex-col gap-1 lg:col-span-2">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            N° de documento en Hiopos / ERP (opcional)
+          </span>
+          <input
+            type="text"
+            value={numeroErp}
+            onChange={(e) => setNumeroErp(e.target.value)}
+            placeholder="Si ya lo cargaste en Hiopos, anotá acá el número..."
+            className="rounded-md border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+          />
+        </label>
 
         <label className="flex flex-col gap-1 lg:col-span-2">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
