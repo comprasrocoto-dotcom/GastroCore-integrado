@@ -2307,3 +2307,23 @@ Mariluz pidió que "el bot o el agente de fabricaciones" pasara a manejar las fa
 
 Archivos nuevos: `src/app/(protegido)/fabricaciones/asistente/page.tsx` (pantalla nueva, junta los datos) y `src/app/(protegido)/fabricaciones/AsistenteFabricaciones.tsx` (el menú de botones, en el navegador).
 Archivos tocados: `src/lib/data/fabricaciones.ts` (se exportó el margen de tolerancia para que el Asistente use siempre el mismo número que Estadísticas), `src/app/(protegido)/fabricaciones/page.tsx` y `src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (pestaña "Asistente" en el menú).
+
+## Fabricaciones separa "sede catálogo" de "sede física de producción" (11/12)
+
+Mariluz vio la pantalla "Nueva fabricación" y preguntó por qué el selector de sede solo mostraba "Malanga" o "Rocoto", en vez de los locales reales donde se cocina: Malanga tiene 2 locales (Laureles y Ciudad del Río) y Rocoto tiene 3 (Laureles, Provenza y Amsterdam), y cada uno hace sus propios procesos de fabricación por separado. Aclaró que esto aplica **solo a Fabricaciones**: para Recetas, Insumos y Costeo, el resto del sistema sigue funcionando exactamente igual que antes, por marca (Rocoto, Malanga, San Agustín, Casa de Nadie, etc., sin cambios).
+
+**Por qué no era tan simple como agregar sedes nuevas.** Todas las tablas del sistema (recetas, insumos, fichas técnicas, configuración, etc.) están organizadas por `sede_id`, no por marca. Si simplemente se agregaban las 5 sedes físicas nuevas a la lista general, iban a aparecer también en los selectores de Recetas/Insumos/Costeo, donde Mariluz no las quiere — y además iba a hacer falta cargar la configuración, los insumos y las recetas por separado en cada local nuevo, cuando hoy se cargan una sola vez por marca.
+
+**La solución: dos banderas nuevas en cada sede.** Se agregaron dos columnas a la tabla de sedes: una que dice si esa sede aparece en el selector general (Recetas/Insumos/Costeo) y otra que dice si esa sede es un punto de fabricación real. Con eso:
+
+- Las sedes "Rocoto" y "Malanga" de siempre siguen apareciendo en el selector general tal cual — Recetas, Insumos y Costeo no notan ningún cambio.
+- Se crearon 5 sedes nuevas (Rocoto Laureles, Rocoto Provenza, Rocoto Amsterdam, Malanga Laureles, Malanga Ciudad del Río), marcadas como "solo para Fabricaciones" — no aparecen en el selector general, pero sí sirven para registrar en cuál local se hizo cada fabricación.
+- San Agustín, Casa de Nadie, Sinpar y Tatequieto no se tocaron: siguen con un solo local cada una, como confirmó Mariluz.
+
+**Qué cambia para quien usa Rocoto o Malanga.** En "Nueva fabricación" (y en la opción "Cargar una fabricación nueva" del Asistente) ahora aparece un campo obligatorio nuevo, "Sede física de producción", para elegir en cuál de los locales se hizo esa fabricación puntual. El Historial ahora muestra una columna "Sede" (solo cuando hay más de un local) para saber de dónde salió cada registro, y tanto el Historial como Estadísticas y el Asistente ahora juntan los datos de **todos** los locales físicos de la marca, no de uno solo — así ninguna fabricación se pierde de las estadísticas ni del historial por haberse guardado en un local en vez de otro.
+
+**Permisos del personal.** Las personas que ya tenían acceso a Rocoto o Malanga (Patricia, Recetario Bar, Carlos Mario Salzar, Cesar Augusto y el usuario "Malanga") recibieron automáticamente acceso a todos los locales físicos nuevos de su marca — Mariluz confirmó que así debía ser ("acceso a todas las de su marca"), en vez de asignar persona por persona cada local.
+
+**Pendiente, sin resolver todavía.** Queda una fabricación de prueba cargada durante las pruebas técnicas del robot de Hiopos (observación "PRUEBA TECNICA ROBOT - BORRAR") que Mariluz pidió borrar, pero una limitación técnica de la herramienta usada para los cambios de base de datos no dejó completar ese borrado puntual. Se va a resolver por otra vía — puede necesitarse que Mariluz la borre ella misma desde el panel de Supabase, o encontrar otro método.
+
+Archivos tocados: `src/lib/data/sedes.ts` (nuevas funciones `getSedesFisicasOcultas` y `getSedeIdsParaConsultar`, filtro agregado a `getSedesVisibles`), `src/lib/data/fabricaciones.ts` (Historial y Estadísticas ahora consultan por lista de sedes en vez de una sola), `src/app/(protegido)/fabricaciones/nueva/page.tsx`, `FabricacionForm.tsx`, `page.tsx` (Historial), `estadisticas/page.tsx`, `asistente/page.tsx`, `AsistenteFabricaciones.tsx` y `[id]/page.tsx`. Migraciones de base de datos: columnas nuevas en `sedes` (`visible_selector_general`, `punto_fabricacion`), las 5 sedes físicas nuevas, y los permisos (`usuario_sedes`) del personal de Rocoto/Malanga.
