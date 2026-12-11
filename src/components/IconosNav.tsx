@@ -87,15 +87,14 @@ export function IconoRecetario(props: IconoProps) {
   );
 }
 
-/** Fabricaciones — olla (registro de producción de subrecetas). */
+/** Fabricaciones — gorro de chef (registro de producción de subrecetas; antes
+ * era una olla, cambiado a pedido de Mariluz el 12/12 para que se lea más
+ * directamente como "quien cocina/produce"). */
 export function IconoFabricaciones(props: IconoProps) {
   return (
     <svg {...base} {...props}>
-      <path d="M4 11h16v3.5A5.5 5.5 0 0 1 14.5 20h-5A5.5 5.5 0 0 1 4 14.5V11Z" />
-      <path d="M2 11h20" />
-      <path d="M7 11V7.5A1.5 1.5 0 0 1 8.5 6" />
-      <path d="M17 11V7.5A1.5 1.5 0 0 0 15.5 6" />
-      <path d="M12 6V4" />
+      <path d="M5.5 10.5a2.2 2.2 0 0 1 4.4 0 2.2 2.2 0 0 1 4.4 0 2.2 2.2 0 0 1 4.4 0" />
+      <path d="M5.5 10.5h13.2v3.7A1.6 1.6 0 0 1 17.1 15.8H6.9a1.6 1.6 0 0 1-1.4-1.6v-3.7Z" />
     </svg>
   );
 }
