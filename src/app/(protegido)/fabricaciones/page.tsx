@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
+import {
+  getSedesVisibles,
+  getSedeIdsParaConsultar,
+  getSedeIdsParaConsultarTodasLasMarcas,
+  resolverSedeActiva,
+} from "@/lib/data/sedes";
 import { listarFabricaciones } from "@/lib/data/fabricaciones";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
 
@@ -16,7 +21,14 @@ const fecha = (iso: string) =>
 export default async function FabricacionesPage({
   searchParams,
 }: {
-  searchParams: { sede?: string; desde?: string; hasta?: string; subreceta?: string; responsable?: string };
+  searchParams: {
+    sede?: string;
+    desde?: string;
+    hasta?: string;
+    subreceta?: string;
+    responsable?: string;
+    todas?: string;
+  };
 }) {
   const usuario = await getUsuarioActual();
   if (!usuario) return null;
@@ -33,7 +45,16 @@ export default async function FabricacionesPage({
   const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
   if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
 
-  const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
+  // (11/12, a pedido de Mariluz) "Ver todas las marcas juntas" — solo tiene
+  // sentido si hay más de una marca visible; no cambia ningún permiso, solo
+  // junta en una sola consulta lo que el usuario ya podía ver marca por
+  // marca. Recetas/Insumos/Costeo/Nueva fabricación no usan esto.
+  const puedeVerTodas = sedesVisibles.length > 1;
+  const verTodas = puedeVerTodas && searchParams.todas === "1";
+
+  const sedeIds = verTodas
+    ? await getSedeIdsParaConsultarTodasLasMarcas(sedesVisibles)
+    : await getSedeIdsParaConsultar(sedeActiva);
   const mostrarColumnaSede = sedeIds.length > 1;
 
   const fabricaciones = await listarFabricaciones(sedeIds, {
@@ -44,12 +65,27 @@ export default async function FabricacionesPage({
   });
 
   const puedeEliminar = puedeEliminarFabricaciones(usuario);
+  const paramsBase = new URLSearchParams();
+  if (searchParams.desde) paramsBase.set("desde", searchParams.desde);
+  if (searchParams.hasta) paramsBase.set("hasta", searchParams.hasta);
+  if (searchParams.subreceta) paramsBase.set("subreceta", searchParams.subreceta);
+  if (searchParams.responsable) paramsBase.set("responsable", searchParams.responsable);
+  const paramsConTodas = new URLSearchParams(paramsBase);
+  paramsConTodas.set("sede", sedeActiva.id);
+  paramsConTodas.set("todas", "1");
+  const paramsSinTodas = new URLSearchParams(paramsBase);
+  paramsSinTodas.set("sede", sedeActiva.id);
+
+  const paramsSedeYTodas = new URLSearchParams({ sede: sedeActiva.id });
+  if (verTodas) paramsSedeYTodas.set("todas", "1");
+  const hrefEstadisticas = `/fabricaciones/estadisticas?${paramsSedeYTodas.toString()}`;
+  const hrefVer = (id: string) => `/fabricaciones/${id}?${paramsSedeYTodas.toString()}`;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="eyebrow">{sedeActiva.marca_nombre} / {sedeActiva.nombre}</p>
+          <p className="eyebrow">{verTodas ? "Todas las marcas" : `${sedeActiva.marca_nombre} / ${sedeActiva.nombre}`}</p>
           <h1 className="text-xl font-semibold">Fabricaciones · Registro de producción</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Historial de cada vez que se preparó una subreceta, con lo usado realmente de cada
@@ -61,14 +97,26 @@ export default async function FabricacionesPage({
         </Link>
       </div>
 
-      <div className="flex gap-1">
-        <span className="fab-tab activo">Historial</span>
-        <Link href={`/fabricaciones/estadisticas?sede=${sedeActiva.id}`} className="fab-tab">
-          Estadísticas
-        </Link>
-        <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
-          Asistente
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          <span className="fab-tab activo">Historial</span>
+          <Link href={hrefEstadisticas} className="fab-tab">
+            Estadísticas
+          </Link>
+          <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
+            Asistente
+          </Link>
+        </div>
+
+        {puedeVerTodas && (
+          <Link
+            href={`/fabricaciones?${(verTodas ? paramsSinTodas : paramsConTodas).toString()}`}
+            className="text-xs underline"
+            style={{ color: "var(--muted)" }}
+          >
+            {verTodas ? "Ver solo esta marca" : "Ver todas las marcas juntas"}
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -82,6 +130,7 @@ export default async function FabricacionesPage({
 
       <form className="flex flex-wrap items-end gap-3" method="get">
         <input type="hidden" name="sede" value={sedeActiva.id} />
+        {verTodas && <input type="hidden" name="todas" value="1" />}
         <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
           Desde
           <input
@@ -139,7 +188,9 @@ export default async function FabricacionesPage({
                 <tr key={f.id}>
                   <td style={{ color: "var(--muted)" }}>{fecha(f.fecha)}</td>
                   {mostrarColumnaSede && (
-                    <td style={{ color: "var(--muted)" }}>{f.sede_nombre}</td>
+                    <td style={{ color: "var(--muted)" }}>
+                      {verTodas ? `${f.marca_nombre} · ${f.sede_nombre}` : f.sede_nombre}
+                    </td>
                   )}
                   <td className="font-medium">
                     {f.subreceta_nombre} {f.tiene_observacion && <span title="Tiene observación">📝</span>}
@@ -150,11 +201,16 @@ export default async function FabricacionesPage({
                   <td style={{ color: "var(--muted)" }}>{f.responsable_nombre}</td>
                   <td className="text-right">
                     <div className="flex justify-end gap-2">
-                      <Link href={`/fabricaciones/${f.id}?sede=${sedeActiva.id}`} className="fab-btn-ver">
+                      <Link href={hrefVer(f.id)} className="fab-btn-ver">
                         Ver
                       </Link>
                       {puedeEliminar && (
-                        <BotonEliminarFabricacion id={f.id} sedeId={sedeActiva.id} etiqueta={f.subreceta_nombre} />
+                        <BotonEliminarFabricacion
+                          id={f.id}
+                          sedeId={sedeActiva.id}
+                          volverTodas={verTodas}
+                          etiqueta={f.subreceta_nombre}
+                        />
                       )}
                     </div>
                   </td>
