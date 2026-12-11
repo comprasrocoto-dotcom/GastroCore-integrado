@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { obtenerFichaPorSubreceta } from "./fichas-subrecetas";
 
 export type RecetarioItem = {
   id: string;
@@ -130,13 +131,20 @@ export async function obtenerDetalleRecetario(
     };
   }
 
-  const [{ data: subreceta }, { data: ingredientes }] = await Promise.all([
+  const [{ data: subreceta }, { data: ingredientes }, ficha] = await Promise.all([
     supabase.from("recetario_publico_subrecetas").select("*").eq("subreceta_id", id).maybeSingle(),
     supabase
       .from("recetario_publico_ingredientes_subreceta")
       .select("orden, descripcion, cantidad, unidad_codigo")
       .eq("subreceta_id", id)
       .order("orden"),
+    // La preparación/paso a paso de una subreceta se carga desde su propia
+    // pantalla de edición (/subrecetas/[id]) y se guarda en
+    // `fichas_tecnicas_subreceta` (ver `guardarFichaSubreceta` en
+    // subrecetas/actions.ts) — hasta esta corrección, el Recetario nunca la
+    // leía y siempre mostraba estos campos vacíos (7/12, reporte de
+    // Mariluz: "no está saliendo el paso a paso" para subrecetas).
+    obtenerFichaPorSubreceta(id),
   ]);
   if (!subreceta) return null;
   return {
@@ -146,10 +154,10 @@ export async function obtenerDetalleRecetario(
     familia_nombre: subreceta.familia_nombre,
     rendimiento: subreceta.rendimiento === null ? null : Number(subreceta.rendimiento),
     unidad_rendimiento_codigo: subreceta.unidad_rendimiento_codigo,
-    tiempo_min: null,
-    preparacion: null,
-    emplatado: null,
-    notas: null,
+    tiempo_min: ficha?.tiempo_min ?? null,
+    preparacion: ficha?.preparacion ?? null,
+    emplatado: ficha?.emplatado ?? null,
+    notas: ficha?.notas ?? null,
     foto_url: subreceta.foto_url,
     ingredientes: (ingredientes ?? []).map((i) => ({
       descripcion: i.descripcion,
