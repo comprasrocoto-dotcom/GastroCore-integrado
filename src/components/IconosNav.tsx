@@ -87,15 +87,21 @@ export function IconoRecetario(props: IconoProps) {
   );
 }
 
-/** Fabricaciones — gorro de chef (registro de producción de subrecetas; antes
- * era una olla, cambiado a pedido de Mariluz el 12/12 para que se lea más
- * directamente como "quien cocina/produce"). */
-export function IconoFabricaciones(props: IconoProps) {
+/** Fabricaciones — emoji de chef 👨‍🍳 (registro de producción de subrecetas;
+ * pasó de olla a gorro de línea y, a pedido de Mariluz el 12/12, de ahí a
+ * este emoji — lo quería directamente así, más que un ícono dibujado). No
+ * es un SVG como el resto: es texto (el emoji), centrado en el mismo
+ * espacio que ocupaba el ícono, para no tener que tocar `HeaderProtegido.tsx`. */
+export function IconoFabricaciones({ className }: IconoProps) {
   return (
-    <svg {...base} {...props}>
-      <path d="M5.5 10.5a2.2 2.2 0 0 1 4.4 0 2.2 2.2 0 0 1 4.4 0 2.2 2.2 0 0 1 4.4 0" />
-      <path d="M5.5 10.5h13.2v3.7A1.6 1.6 0 0 1 17.1 15.8H6.9a1.6 1.6 0 0 1-1.4-1.6v-3.7Z" />
-    </svg>
+    <span
+      className={`inline-flex items-center justify-center leading-none ${className ?? ""}`}
+      style={{ fontSize: "1.3em" }}
+      role="img"
+      aria-label="Fabricaciones"
+    >
+      👨‍🍳
+    </span>
   );
 }
 
