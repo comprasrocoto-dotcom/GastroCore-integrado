@@ -2333,3 +2333,33 @@ Archivos tocados: `src/lib/data/sedes.ts` (nuevas funciones `getSedesFisicasOcul
 Mariluz mandó una captura de "Nueva fabricación" señalando el campo Observación y pidió que dejara de ser siempre obligatorio. Antes había que escribir algo en Observación en cualquier fabricación, aunque hubiera salido todo normal. Ahora el formulario revisa la tabla de insumos: si alguna línea quedó con "cantidad real usada" en 0, Observación pasa a ser obligatoria (para que quede registrado qué pasó con ese insumo); si ninguna línea está en 0, el campo queda opcional, como un comentario libre. No se tocó ninguna otra regla del formulario ni de la base de datos.
 
 Archivo tocado: `src/app/(protegido)/fabricaciones/FabricacionForm.tsx`.
+
+
+## Fabricaciones: mensaje de desvío, formato tipo ficha, Guía rápida y N° ERP (11/12)
+
+De la lista de 6 pedidos que mandó Mariluz sobre Fabricaciones, se resolvieron los primeros 4 (los más rápidos), todos en la misma pantalla "Nueva fabricación" y en el detalle de cada fabricación ya guardada:
+
+- **Mensaje claro al guardar.** Al terminar de registrar una fabricación, ahora se ve de una si el desvío quedó dentro de lo normal o si se salió del margen — con el mismo criterio de tolerancia que ya usa Estadísticas — en vez de solo un "guardado con éxito" sin más información.
+- **Formato tipo ficha, como el sistema viejo.** "Nueva fabricación" ahora arma 5 tarjetas (Referencia, Código, Unidad de medida, Rendimiento teórico, Cantidad preparada), igual que el "Registro de Recetas" de Hiopos/Apps Script de toda la vida, para que se sienta familiar a quien ya usaba ese sistema.
+- **Guía rápida.** Un botón "ℹ️ Guía rápida" abre una ventana con los pasos para cargar una fabricación (adaptados del instructivo viejo "GUÍA RÁPIDA PARA COCINA", quitando los pasos que ya no aplican a la pantalla nueva) y recuerda la regla de que la Observación es obligatoria si algún insumo quedó en 0.
+- **N° de documento ERP.** Campo nuevo, opcional, para anotar el número de documento de Hiopos cuando se carga la fabricación también allá — se guarda junto con el resto y se ve en el detalle.
+
+Archivos tocados: `src/lib/data/fabricaciones.ts`, `src/app/(protegido)/fabricaciones/actions.ts`, `src/app/(protegido)/fabricaciones/page.tsx`, `estadisticas/page.tsx`, `[id]/page.tsx`, `FabricacionForm.tsx`. Archivo nuevo: `GuiaRapidaFabricacion.tsx`.
+
+## Historial y Estadísticas: "Ver todas las marcas juntas" (11/12)
+
+Mariluz pidió poder ver, en una sola lista, las fabricaciones de todas las marcas que tiene habilitadas, en vez de tener que cambiar de marca una por una en el selector de arriba. Se agregó un interruptor "Ver todas las marcas juntas" en Historial y en Estadísticas (cada uno guarda su propio estado, no afecta el selector de marca que usa el resto del sistema). Al activarlo, la lista/los gráficos combinan los datos de todas las sedes visibles de todas las marcas, y cada fila muestra de qué marca y sede viene. Al desactivarlo, vuelve a verse solo la marca actual, como siempre.
+
+Archivos tocados: `src/lib/data/sedes.ts` (función nueva `getSedeIdsParaConsultarTodasLasMarcas`), `src/app/(protegido)/fabricaciones/page.tsx`, `estadisticas/page.tsx`, `[id]/page.tsx`, `BotonEliminarFabricacion.tsx`.
+
+## Recetario: el paso a paso de las subrecetas ya se ve (y en el PDF) (11/12)
+
+Mariluz reportó que, al abrir una subreceta desde el Recetario (ej. "SUB. SALSA TARTARA"), no aparecía la Preparación, y que tampoco salía al descargar el PDF de una receta. Se revisó a fondo y eran dos causas distintas:
+
+**En el Recetario.** Las subrecetas sí tienen, desde hace tiempo, su propia pantalla para cargar Preparación/Emplatado/Notas (en Subrecetas, al editar cada una) — de hecho ya había 30 subrecetas con ese contenido cargado. El problema era que el Recetario nunca iba a buscar ese dato: siempre lo mostraba vacío para cualquier subreceta, sin importar si estaba cargado o no. Ahora el Recetario sí lo trae y lo muestra, igual que ya hacía con las recetas normales.
+
+**En el PDF.** Acá el problema era más general: el PDF descargable de una receta nunca tuvo una sección de Preparación, ni siquiera para recetas normales (no es algo exclusivo de las subrecetas). Se agregó esa sección al PDF: Preparación numerada paso a paso, Emplatado y Notas, cuando la receta las tenga cargadas.
+
+**Nota aparte, para la próxima:** Mariluz también preguntó por qué el usuario de Cesar (perfil solo "Cocina") estaba viendo recetas de Bar en el Recetario. Ya se encontró la causa exacta — es un problema distinto, de cómo está cargado el "centro de costo" de las subrecetas — y se le va a mandar una propuesta concreta para resolverlo, junto con la opción de subir archivo plano de ingredientes que también pidió.
+
+Archivos tocados: `src/lib/data/recetario.ts`, `src/lib/pdf/receta.ts`, `src/app/(protegido)/recetas/[id]/pdf/route.ts`.
