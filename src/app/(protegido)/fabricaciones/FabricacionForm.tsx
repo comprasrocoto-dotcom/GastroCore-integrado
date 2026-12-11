@@ -181,35 +181,39 @@ export default function FabricacionForm({
           </span>
         </label>
 
-        <div className="rounded-xl bg-[#F8FAFC] p-3 lg:col-span-2">
+        <div className="fab-ficha lg:col-span-2">
           {/* Mismas 5 "fichas" que mostraba el "Registro de Recetas" viejo
               de Apps Script (Referencia/Código/Unidad/Rendimiento/Cantidad
-              Preparada) — 11/12, a pedido de Mariluz. */}
+              Preparada) — 11/12, a pedido de Mariluz. Resaltado con el
+              mismo verde azulado del botón "Guardar registro" (11/12,
+              "ponle color, que se vea resaltado pero que no pierda el
+              estilo de la web"). */}
+          <p className="fab-ficha-titulo">🧾 Ficha de la subreceta</p>
           <div className="grid gap-3 sm:grid-cols-5">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Referencia</p>
+              <p className="fab-ficha-label">Referencia</p>
               <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.etiqueta ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Código</p>
+              <p className="fab-ficha-label">Código</p>
               <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.codigo ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Unidad de medida</p>
+              <p className="fab-ficha-label">Unidad de medida</p>
               <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.unidad_codigo ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Rendimiento teórico</p>
+              <p className="fab-ficha-label">Rendimiento teórico</p>
               <p className="mt-0.5 font-medium text-ink">{subrecetaElegida?.rendimiento ?? "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Cantidad preparada</p>
+              <p className="fab-ficha-label">Cantidad preparada</p>
               <CampoNumero
                 valor={cantidadPreparada}
                 onCambio={setCantidadPreparada}
                 decimales={2}
                 placeholder="Ej: 1.000,50"
-                className="mt-0.5 w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-sm outline-none focus:border-[#1E3A5F]"
+                className="mt-0.5 w-full rounded-md border border-teal-200 bg-white px-2 py-1 text-sm outline-none focus:border-[#0D9488]"
               />
             </div>
           </div>
