@@ -85,6 +85,29 @@ export async function getSedeIdsParaConsultar(
 }
 
 /**
+ * Para el interruptor "Ver todas las marcas juntas" de Historial y
+ * Estadísticas (11/12, a pedido de Mariluz) — junta, para CADA marca que
+ * el usuario ya puede ver (`sedesVisibles`, ya filtrado por RLS), su sede
+ * catálogo más sus sedes físicas propias (igual que `getSedeIdsParaConsultar`,
+ * pero para todas las marcas en vez de una sola). No cambia ningún
+ * permiso: solo junta en una sola consulta lo que el usuario ya podía ver
+ * marca por marca. Recetas/Insumos/Costeo/Fabricaciones (Nueva) no usan
+ * esto — siguen funcionando con una sola marca a la vez.
+ */
+export async function getSedeIdsParaConsultarTodasLasMarcas(
+  sedesVisibles: SedeConMarca[]
+): Promise<string[]> {
+  const unaPorMarca = new Map<string, SedeConMarca>();
+  for (const s of sedesVisibles) {
+    if (!unaPorMarca.has(s.marca_id)) unaPorMarca.set(s.marca_id, s);
+  }
+  const listas = await Promise.all(
+    Array.from(unaPorMarca.values()).map((s) => getSedeIdsParaConsultar(s))
+  );
+  return Array.from(new Set(listas.flat()));
+}
+
+/**
  * Resuelve cuál es la sede "activa" para la pantalla actual, a partir de
  * las sedes que ya le dejaron ver (sedesVisibles, filtradas por RLS):
  * - Si solo tiene una sede visible (típico de un Chef/Lector con una
