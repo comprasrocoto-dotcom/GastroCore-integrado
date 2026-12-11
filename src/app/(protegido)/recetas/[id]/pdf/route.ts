@@ -3,6 +3,7 @@ import { obtenerReceta } from "@/lib/data/recetas";
 import { listarIngredientesDeReceta } from "@/lib/data/ingredientes";
 import { calcularResumenCosteo } from "@/lib/costeo";
 import { obtenerConfiguracionCosteo } from "@/lib/data/configuracion";
+import { obtenerFichaPorReceta } from "@/lib/data/fichas";
 import { generarPdfReceta } from "@/lib/pdf/receta";
 
 /**
@@ -19,9 +20,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: "Receta no encontrada." }, { status: 404 });
   }
 
-  const [ingredientes, config] = await Promise.all([
+  const [ingredientes, config, ficha] = await Promise.all([
     listarIngredientesDeReceta(receta.id),
     obtenerConfiguracionCosteo(receta.sede_id),
+    obtenerFichaPorReceta(receta.id),
   ]);
 
   // Mismo criterio que `/recetas/[id]`: usa el food cost objetivo propio
@@ -45,6 +47,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     ingredientes,
     resumen,
     costoTotalPreparacion,
+    ficha: ficha
+      ? { preparacion: ficha.preparacion, emplatado: ficha.emplatado, notas: ficha.notas }
+      : null,
   });
 
   const nombreArchivo = `receta-${receta.nombre.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.pdf`;
