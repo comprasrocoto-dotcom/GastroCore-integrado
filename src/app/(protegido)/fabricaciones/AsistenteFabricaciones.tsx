@@ -10,6 +10,7 @@ import type {
   EstadisticaSubreceta,
   EstadisticaResponsable,
 } from "@/lib/data/fabricaciones";
+import type { SedeFisica } from "@/lib/data/sedes";
 
 const money = (n: number) => "$" + (n || 0).toLocaleString("es-CO", { maximumFractionDigits: 0 });
 const moneyConSigno = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n));
@@ -68,6 +69,7 @@ export default function AsistenteFabricaciones({
   usuarioNombre,
   subrecetas,
   ingredientesPorSubreceta,
+  sedesFisicas,
   porReceta,
   porResponsable,
   margenPct,
@@ -76,6 +78,7 @@ export default function AsistenteFabricaciones({
   usuarioNombre: string;
   subrecetas: OpcionSubrecetaFabricar[];
   ingredientesPorSubreceta: Record<string, IngredienteTeorico[]>;
+  sedesFisicas: SedeFisica[];
   porReceta: EstadisticaSubreceta[];
   porResponsable: EstadisticaResponsable[];
   margenPct: number;
@@ -311,6 +314,7 @@ export default function AsistenteFabricaciones({
                 usuarioNombre={usuarioNombre}
                 subrecetas={subrecetas}
                 ingredientesPorSubreceta={ingredientesPorSubreceta}
+                sedesFisicas={sedesFisicas}
               />
             </BurbujaBot>
           )}
