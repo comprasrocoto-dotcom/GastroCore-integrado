@@ -187,6 +187,12 @@ export type FilaFabricacion = {
   responsable_nombre: string;
   tiene_observacion: boolean;
   sede_nombre: string;
+  /** Marca de la sede de esta fila (11/12, a pedido de Mariluz) — hace
+   * falta para el interruptor "Ver todas las marcas juntas" de Historial:
+   * cuando se muestra más de una marca a la vez, la columna "Sede" se
+   * acompaña con la marca para no confundir, por ejemplo, la "Malanga"
+   * catálogo con la "Malanga Ciudad del Río" física. */
+  marca_nombre: string;
 };
 
 /**
@@ -210,7 +216,7 @@ export async function listarFabricaciones(
   let query = supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre)"
+      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
     )
     .in("sede_id", sedeIds)
     .order("fecha", { ascending: false })
@@ -229,7 +235,7 @@ export async function listarFabricaciones(
     .map((fila) => {
       const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
       const usuario = fila.usuarios as unknown as { nombre: string } | null;
-      const sede = fila.sedes as unknown as { nombre: string } | null;
+      const sede = fila.sedes as unknown as { nombre: string; marcas: { nombre: string } | null } | null;
       return {
         id: fila.id as string,
         fecha: fila.fecha as string,
@@ -239,6 +245,7 @@ export async function listarFabricaciones(
         responsable_nombre: usuario?.nombre ?? "—",
         tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
         sede_nombre: sede?.nombre ?? "—",
+        marca_nombre: sede?.marcas?.nombre ?? "—",
       };
     })
     .filter((f) => (qSubreceta ? f.subreceta_nombre.toLowerCase().includes(qSubreceta) : true))
@@ -259,7 +266,9 @@ export async function listarFabricacionesPorSubreceta(
   const supabase = createClient();
   const { data, error } = await supabase
     .from("fabricaciones")
-    .select("id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre)")
+    .select(
+      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
+    )
     .eq("subreceta_id", subrecetaId)
     .order("fecha", { ascending: false })
     .limit(limite);
@@ -269,7 +278,7 @@ export async function listarFabricacionesPorSubreceta(
   return data.map((fila) => {
     const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
     const usuario = fila.usuarios as unknown as { nombre: string } | null;
-    const sede = fila.sedes as unknown as { nombre: string } | null;
+    const sede = fila.sedes as unknown as { nombre: string; marcas: { nombre: string } | null } | null;
     return {
       id: fila.id as string,
       fecha: fila.fecha as string,
@@ -279,6 +288,7 @@ export async function listarFabricacionesPorSubreceta(
       responsable_nombre: usuario?.nombre ?? "—",
       tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
       sede_nombre: sede?.nombre ?? "—",
+      marca_nombre: sede?.marcas?.nombre ?? "—",
     };
   });
 }
