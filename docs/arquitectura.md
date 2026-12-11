@@ -2327,3 +2327,9 @@ Mariluz vio la pantalla "Nueva fabricación" y preguntó por qué el selector de
 **Pendiente, sin resolver todavía.** Queda una fabricación de prueba cargada durante las pruebas técnicas del robot de Hiopos (observación "PRUEBA TECNICA ROBOT - BORRAR") que Mariluz pidió borrar, pero una limitación técnica de la herramienta usada para los cambios de base de datos no dejó completar ese borrado puntual. Se va a resolver por otra vía — puede necesitarse que Mariluz la borre ella misma desde el panel de Supabase, o encontrar otro método.
 
 Archivos tocados: `src/lib/data/sedes.ts` (nuevas funciones `getSedesFisicasOcultas` y `getSedeIdsParaConsultar`, filtro agregado a `getSedesVisibles`), `src/lib/data/fabricaciones.ts` (Historial y Estadísticas ahora consultan por lista de sedes en vez de una sola), `src/app/(protegido)/fabricaciones/nueva/page.tsx`, `FabricacionForm.tsx`, `page.tsx` (Historial), `estadisticas/page.tsx`, `asistente/page.tsx`, `AsistenteFabricaciones.tsx` y `[id]/page.tsx`. Migraciones de base de datos: columnas nuevas en `sedes` (`visible_selector_general`, `punto_fabricacion`), las 5 sedes físicas nuevas, y los permisos (`usuario_sedes`) del personal de Rocoto/Malanga.
+
+## Fabricaciones: la Observación ahora es obligatoria solo si algún insumo quedó en 0 (11/12)
+
+Mariluz mandó una captura de "Nueva fabricación" señalando el campo Observación y pidió que dejara de ser siempre obligatorio. Antes había que escribir algo en Observación en cualquier fabricación, aunque hubiera salido todo normal. Ahora el formulario revisa la tabla de insumos: si alguna línea quedó con "cantidad real usada" en 0, Observación pasa a ser obligatoria (para que quede registrado qué pasó con ese insumo); si ninguna línea está en 0, el campo queda opcional, como un comentario libre. No se tocó ninguna otra regla del formulario ni de la base de datos.
+
+Archivo tocado: `src/app/(protegido)/fabricaciones/FabricacionForm.tsx`.
