@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
+import { getSedesVisibles, getSedesFisicasOcultas, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
 import {
   listarSubrecetasParaFabricar,
   listarIngredientesTeoricosPorSubreceta,
@@ -39,11 +39,14 @@ export default async function AsistenteFabricacionesPage({
   const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
   if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
 
-  const [subrecetas, ingredientesPorSubreceta, porReceta, porResponsable] = await Promise.all([
+  const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
+
+  const [subrecetas, ingredientesPorSubreceta, sedesFisicas, porReceta, porResponsable] = await Promise.all([
     listarSubrecetasParaFabricar(sedeActiva.id),
     listarIngredientesTeoricosPorSubreceta(sedeActiva.id),
-    listarEstadisticaConsumo(sedeActiva.id),
-    listarEstadisticaPorResponsable(sedeActiva.id),
+    getSedesFisicasOcultas(sedeActiva.marca_id),
+    listarEstadisticaConsumo(sedeIds),
+    listarEstadisticaPorResponsable(sedeIds),
   ]);
 
   return (
@@ -74,6 +77,7 @@ export default async function AsistenteFabricacionesPage({
         usuarioNombre={usuario.nombre}
         subrecetas={subrecetas}
         ingredientesPorSubreceta={ingredientesPorSubreceta}
+        sedesFisicas={sedesFisicas}
         porReceta={porReceta}
         porResponsable={porResponsable}
         margenPct={MARGEN_TOLERANCIA_PCT}
