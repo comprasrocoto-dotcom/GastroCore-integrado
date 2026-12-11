@@ -82,6 +82,7 @@ export async function crearFabricacion(
     unidadCodigo: String(formData.get("unidad_codigo") ?? "") || null,
     rendimientoTeorico: Number(formData.get("rendimiento_teorico") ?? 0) || null,
     observacion: observacion || null,
+    numeroErp: String(formData.get("numero_erp") ?? "").trim() || null,
     lineas,
   });
 
@@ -107,6 +108,7 @@ export async function eliminarFabricacionAction(formData: FormData) {
 
   const id = String(formData.get("id") ?? "");
   const sedeId = String(formData.get("sede_id") ?? "");
+  const todas = String(formData.get("todas") ?? "") === "1";
   if (!id) return;
 
   const resultado = await eliminarFabricacionDB(id);
@@ -115,5 +117,8 @@ export async function eliminarFabricacionAction(formData: FormData) {
   }
 
   revalidatePath("/fabricaciones");
-  redirect(sedeId ? `/fabricaciones?sede=${sedeId}` : "/fabricaciones");
+  if (!sedeId) {
+    redirect("/fabricaciones");
+  }
+  redirect(`/fabricaciones?sede=${sedeId}${todas ? "&todas=1" : ""}`);
 }
