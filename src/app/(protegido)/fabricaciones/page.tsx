@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
+import { getSedesVisibles, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
 import { listarFabricaciones } from "@/lib/data/fabricaciones";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
 
@@ -33,7 +33,10 @@ export default async function FabricacionesPage({
   const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
   if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
 
-  const fabricaciones = await listarFabricaciones(sedeActiva.id, {
+  const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
+  const mostrarColumnaSede = sedeIds.length > 1;
+
+  const fabricaciones = await listarFabricaciones(sedeIds, {
     fechaDesde: searchParams.desde,
     fechaHasta: searchParams.hasta,
     subreceta: searchParams.subreceta,
@@ -124,6 +127,7 @@ export default async function FabricacionesPage({
             <thead>
               <tr>
                 <th>Fecha</th>
+                {mostrarColumnaSede && <th>Sede</th>}
                 <th>Subreceta</th>
                 <th className="text-right">Cantidad preparada</th>
                 <th>Responsable</th>
@@ -134,6 +138,9 @@ export default async function FabricacionesPage({
               {fabricaciones.map((f) => (
                 <tr key={f.id}>
                   <td style={{ color: "var(--muted)" }}>{fecha(f.fecha)}</td>
+                  {mostrarColumnaSede && (
+                    <td style={{ color: "var(--muted)" }}>{f.sede_nombre}</td>
+                  )}
                   <td className="font-medium">
                     {f.subreceta_nombre} {f.tiene_observacion && <span title="Tiene observación">📝</span>}
                   </td>
@@ -155,7 +162,7 @@ export default async function FabricacionesPage({
               ))}
               {fabricaciones.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={mostrarColumnaSede ? 6 : 5} className="px-4 py-6 text-center text-slate-400">
                     Todavía no hay fabricaciones registradas.
                   </td>
                 </tr>
