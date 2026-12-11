@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
 import { obtenerFabricacion } from "@/lib/data/fabricaciones";
+import { getSedesVisibles } from "@/lib/data/sedes";
 import BotonEliminarFabricacion from "../BotonEliminarFabricacion";
 
 const fecha = (iso: string) =>
@@ -31,18 +32,27 @@ export default async function FabricacionDetallePage({
   const fabricacion = await obtenerFabricacion(params.id);
   if (!fabricacion) notFound();
 
+  // La fabricación puede estar guardada en una sede física que solo existe
+  // para este módulo (ver getSedesFisicasOcultas, 11/12) y que no aparece
+  // en el selector general — para "Volver"/eliminar hace falta la sede
+  // CATÁLOGO de su marca, la que sí reconoce el resto de las pantallas.
+  const sedesVisibles = await getSedesVisibles();
+  const sedeCatalogo =
+    sedesVisibles.find((s) => s.marca_id === fabricacion.marca_id)?.id ?? fabricacion.sede_id;
+
   return (
     <div className="flex flex-col gap-6">
       <div>
         <p className="eyebrow">
-          <Link href={`/fabricaciones?sede=${fabricacion.sede_id}`} className="hover:underline">
+          <Link href={`/fabricaciones?sede=${sedeCatalogo}`} className="hover:underline">
             Fabricaciones
           </Link>{" "}
           / {fabricacion.subreceta_nombre}
+          {fabricacion.sede_nombre && <> · {fabricacion.sede_nombre}</>}
         </p>
         <h1 className="mt-1 text-2xl font-semibold">{fabricacion.subreceta_nombre}</h1>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link href={`/fabricaciones?sede=${fabricacion.sede_id}`} className="btn-secondary">
+          <Link href={`/fabricaciones?sede=${sedeCatalogo}`} className="btn-secondary">
             Volver
           </Link>
           <a
@@ -56,7 +66,7 @@ export default async function FabricacionDetallePage({
           {puedeEliminarFabricaciones(usuario) && (
             <BotonEliminarFabricacion
               id={fabricacion.id}
-              sedeId={fabricacion.sede_id}
+              sedeId={sedeCatalogo}
               etiqueta={fabricacion.subreceta_nombre}
             />
           )}
