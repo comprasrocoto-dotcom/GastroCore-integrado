@@ -23,6 +23,12 @@ type ResumenCosteo = {
   foodCost: number;
 };
 
+type FichaDatos = {
+  preparacion: string | null;
+  emplatado: string | null;
+  notas: string | null;
+};
+
 const ANCHO = 595.28; // A4
 const ALTO = 841.89;
 const MARGEN = 40;
@@ -70,8 +76,14 @@ export async function generarPdfReceta(datos: {
   ingredientes: IngredienteLinea[];
   resumen: ResumenCosteo | null;
   costoTotalPreparacion: number;
+  /** Preparación/emplatado/notas de `fichas_tecnicas` (opcional — si no se
+   * manda, o viene vacía, el PDF queda igual que antes, sin esta sección).
+   * Hasta esta corrección el PDF nunca incluía el paso a paso aunque ya
+   * estuviera cargado en la ficha técnica de la receta (7/12, reporte de
+   * Mariluz: "al descargar el pdf de la receta tampoco sale"). */
+  ficha?: FichaDatos | null;
 }): Promise<Uint8Array> {
-  const { receta, ingredientes, resumen, costoTotalPreparacion } = datos;
+  const { receta, ingredientes, resumen, costoTotalPreparacion, ficha } = datos;
 
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -176,6 +188,71 @@ export async function generarPdfReceta(datos: {
     dibujarEncabezadoTabla();
   }
 
+  /** Página nueva para las secciones de texto (Preparación/Emplatado/Notas)
+   * — a diferencia de `nuevaPagina`, no repite el encabezado de la tabla de
+   * ingredientes, porque esas secciones van después de la tabla. */
+  function nuevaPaginaTexto() {
+    page = pdf.addPage([ANCHO, ALTO]);
+    paginas.push(page);
+    dibujarEncabezado(false);
+    y -= 12;
+  }
+
+  /** Corta un texto largo en líneas que entran en `maxWidth`, por palabra
+   * completa (sin cortar palabras a la mitad). */
+  function envolverTexto(t: string, size: number, maxWidth: number): string[] {
+    const palabras = t.split(/\s+/).filter(Boolean);
+    const lineas: string[] = [];
+    let actual = "";
+    for (const palabra of palabras) {
+      const prueba = actual ? `${actual} ${palabra}` : palabra;
+      if (font.widthOfTextAtSize(prueba, size) > maxWidth && actual) {
+        lineas.push(actual);
+        actual = palabra;
+      } else {
+        actual = prueba;
+      }
+    }
+    if (actual) lineas.push(actual);
+    return lineas.length > 0 ? lineas : [""];
+  }
+
+  function dibujarTituloSeccion(t: string) {
+    if (y - 30 < 60) nuevaPaginaTexto();
+    y -= 6;
+    page.drawLine({ start: { x: MARGEN, y }, end: { x: ANCHO - MARGEN, y }, thickness: 0.7, color: GRIS_CLARO });
+    y -= 16;
+    texto(t, MARGEN, y, { size: 10, bold: true, color: AZUL });
+    y -= 14;
+  }
+
+  /** Pasos numerados (1., 2., 3. …) — se usa para "Preparación", separando
+   * por salto de línea, igual que ya hace la pantalla del Recetario. */
+  function dibujarPasosNumerados(pasos: string[]) {
+    const anchoTexto = ANCHO_UTIL - 18;
+    pasos.forEach((paso, idx) => {
+      const lineas = envolverTexto(paso, 9, anchoTexto);
+      const altura = lineas.length * 12 + 6;
+      if (y - altura < 60) nuevaPaginaTexto();
+      texto(`${idx + 1}.`, MARGEN, y - 9, { size: 9, bold: true, color: AZUL });
+      lineas.forEach((linea, li) => {
+        texto(linea, MARGEN + 16, y - 9 - li * 12, { size: 9 });
+      });
+      y -= altura;
+    });
+  }
+
+  /** Párrafo simple, sin numerar — se usa para "Emplatado" y "Notas". */
+  function dibujarParrafo(t: string) {
+    const lineas = envolverTexto(t, 9, ANCHO_UTIL);
+    const altura = lineas.length * 12 + 6;
+    if (y - altura < 60) nuevaPaginaTexto();
+    lineas.forEach((linea, li) => {
+      texto(linea, MARGEN, y - 9 - li * 12, { size: 9 });
+    });
+    y -= altura;
+  }
+
   // --- Contenido ---
   dibujarEncabezado(true);
   dibujarTarjetas();
@@ -230,6 +307,25 @@ export async function generarPdfReceta(datos: {
   texto(totalTexto, MARGEN, y, { size: 9.5, bold: true, color: NEGRO });
   const wTotal = fontBold.widthOfTextAtSize(totalValor, 10.5);
   page.drawText(totalValor, { x: ANCHO - MARGEN - wTotal, y, size: 10.5, font: fontBold, color: AZUL });
+
+  if (ficha && (ficha.preparacion || ficha.emplatado || ficha.notas)) {
+    if (ficha.preparacion) {
+      dibujarTituloSeccion("PREPARACIÓN");
+      const pasos = ficha.preparacion
+        .split("\n")
+        .map((p) => p.trim())
+        .filter(Boolean);
+      dibujarPasosNumerados(pasos);
+    }
+    if (ficha.emplatado) {
+      dibujarTituloSeccion("EMPLATADO");
+      dibujarParrafo(ficha.emplatado);
+    }
+    if (ficha.notas) {
+      dibujarTituloSeccion("NOTAS");
+      dibujarParrafo(ficha.notas);
+    }
+  }
 
   // Pie de página (se agrega al final, ya con el total de páginas conocido)
   const totalPaginas = paginas.length;
