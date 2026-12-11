@@ -14,6 +14,11 @@ import { createClient } from "@/lib/supabase/server";
 export type OpcionSubrecetaFabricar = {
   id: string;
   etiqueta: string;
+  /** Código del insumo "SUB.…" que representa a esta subreceta (ej.
+   * "SUB011") — se muestra como "Código" en "Nueva fabricación", igual
+   * que en el "Registro de Recetas" viejo (11/12, a pedido de Mariluz).
+   * Puede venir `null` si la subreceta todavía no tiene insumo asociado. */
+  codigo: string | null;
   unidad_codigo: string | null;
   rendimiento: number | null;
 };
@@ -28,18 +33,22 @@ export async function listarSubrecetasParaFabricar(sedeId: string): Promise<Opci
   const supabase = createClient();
   const { data, error } = await supabase
     .from("subrecetas")
-    .select("id, nombre, unidad_rendimiento_codigo, rendimiento")
+    .select("id, nombre, unidad_rendimiento_codigo, rendimiento, insumos(referencia)")
     .eq("sede_id", sedeId)
     .eq("activo", true)
     .order("nombre");
 
   if (error || !data) return [];
-  return data.map((s) => ({
-    id: s.id as string,
-    etiqueta: s.nombre as string,
-    unidad_codigo: s.unidad_rendimiento_codigo as string | null,
-    rendimiento: s.rendimiento === null ? null : Number(s.rendimiento),
-  }));
+  return data.map((s) => {
+    const insumo = s.insumos as unknown as { referencia: string | null } | null;
+    return {
+      id: s.id as string,
+      etiqueta: s.nombre as string,
+      codigo: insumo?.referencia ?? null,
+      unidad_codigo: s.unidad_rendimiento_codigo as string | null,
+      rendimiento: s.rendimiento === null ? null : Number(s.rendimiento),
+    };
+  });
 }
 
 export type IngredienteTeorico = {
@@ -120,6 +129,9 @@ export async function crearFabricacionConIngredientes(datos: {
   unidadCodigo: string | null;
   rendimientoTeorico: number | null;
   observacion: string | null;
+  /** N° de documento del ERP/Hiopos, cargado a mano (opcional, 11/12 a
+   * pedido de Mariluz) — ver el comentario de la columna `numero_erp`. */
+  numeroErp: string | null;
   lineas: LineaFabricacion[];
 }): Promise<{ id: string } | { error: string }> {
   const supabase = createClient();
@@ -134,6 +146,7 @@ export async function crearFabricacionConIngredientes(datos: {
       unidad_codigo: datos.unidadCodigo,
       rendimiento_teorico: datos.rendimientoTeorico,
       observacion: datos.observacion,
+      numero_erp: datos.numeroErp,
     })
     .select("id")
     .single();
@@ -289,6 +302,62 @@ export async function eliminarFabricacion(id: string): Promise<{ ok: true } | { 
  * vistas de Estadísticas — exportado para que el Asistente (09/12) use
  * siempre el mismo número que la pantalla de Estadísticas, sin duplicarlo. */
 export const MARGEN_TOLERANCIA_PCT = 10;
+
+export type IngredienteConDesvio = {
+  nombre_item: string;
+  unidad_codigo: string | null;
+  cantidad_teorica: number;
+  cantidad_real: number;
+  desviacion_pct: number;
+  fuera_de_margen: boolean;
+};
+
+export type ResumenDesvioFabricacion = {
+  ingredientes: IngredienteConDesvio[];
+  /** Cuántos insumos de ESTA fabricación quedaron fuera del margen. */
+  cantidad_fuera_de_margen: number;
+  /** El |desvío%| más grande entre los insumos de esta fabricación (0 si
+   * no hay ninguno, o si todos dieron justo la cantidad teórica). */
+  peor_desvio_pct: number;
+};
+
+/**
+ * Arma, para UNA fabricación puntual (no un promedio histórico como
+ * `construirEstadisticaIngredientes`), el desvío de cada insumo contra lo
+ * que la receta pedía en teoría — 11/12, a pedido de Mariluz: mostrar al
+ * cerrar/ver la fabricación si hubo desvío de mercancía y en qué margen.
+ * Usa el mismo margen de tolerancia que Estadísticas (`MARGEN_TOLERANCIA_PCT`,
+ * confirmado con Mariluz) para que un insumo se marque "fuera de margen"
+ * con el mismo criterio en toda la app.
+ */
+export function calcularResumenDesvio(
+  ingredientes: { nombre_item: string; unidad_codigo: string | null; cantidad_teorica: number; cantidad_real: number }[],
+  margenPct = MARGEN_TOLERANCIA_PCT
+): ResumenDesvioFabricacion {
+  const conDesvio = ingredientes.map((i) => {
+    const desviacionPct =
+      i.cantidad_teorica > 0 ? ((i.cantidad_real - i.cantidad_teorica) / i.cantidad_teorica) * 100 : 0;
+    return {
+      nombre_item: i.nombre_item,
+      unidad_codigo: i.unidad_codigo,
+      cantidad_teorica: i.cantidad_teorica,
+      cantidad_real: i.cantidad_real,
+      desviacion_pct: desviacionPct,
+      fuera_de_margen: Math.abs(desviacionPct) > margenPct,
+    };
+  });
+
+  const peorDesvioPct = conDesvio.reduce(
+    (peor, i) => (Math.abs(i.desviacion_pct) > Math.abs(peor) ? i.desviacion_pct : peor),
+    0
+  );
+
+  return {
+    ingredientes: conDesvio,
+    cantidad_fuera_de_margen: conDesvio.filter((i) => i.fuera_de_margen).length,
+    peor_desvio_pct: peorDesvioPct,
+  };
+}
 
 export type EstadisticaIngrediente = {
   nombre_item: string;
@@ -699,6 +768,9 @@ export type DetalleFabricacion = {
   rendimiento_teorico: number | null;
   responsable_nombre: string;
   observacion: string | null;
+  /** N° de documento del ERP/Hiopos cargado a mano (11/12), o `null` si no
+   * se cargó ninguno. */
+  numero_erp: string | null;
   ingredientes: {
     tipo_item: "insumo" | "subreceta";
     nombre_item: string;
@@ -713,7 +785,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
   const { data, error } = await supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, sede_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, sedes(nombre, marca_id), subrecetas(nombre), usuarios(nombre)"
+      "id, fecha, sede_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, numero_erp, sedes(nombre, marca_id), subrecetas(nombre), usuarios(nombre)"
     )
     .eq("id", id)
     .single();
@@ -742,6 +814,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
     rendimiento_teorico: data.rendimiento_teorico === null ? null : Number(data.rendimiento_teorico),
     responsable_nombre: usuario?.nombre ?? "—",
     observacion: data.observacion as string | null,
+    numero_erp: data.numero_erp as string | null,
     ingredientes: (ingredientes ?? []).map((i) => ({
       tipo_item: i.tipo_item as "insumo" | "subreceta",
       nombre_item: i.nombre_item as string,
