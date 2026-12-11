@@ -198,6 +198,26 @@
     color: #065F46;
   }
 
+  /* Ficha de la subreceta en "Nueva fabricación" (11/12, a pedido de
+     Mariluz: "ponle color, que se vea resaltado pero que no pierda el
+     estilo de la web") — mismo verde azulado que ya usa el botón principal
+     de Fabricaciones (fab-btn-nueva, #0D9488), para que se sienta parte
+     del mismo módulo y no un color nuevo suelto. */
+  .fab-ficha {
+    @apply rounded-xl p-4;
+    background-color: #F0FDFA;
+    border: 1px solid #99F6E4;
+    border-left: 4px solid #0D9488;
+  }
+  .fab-ficha-titulo {
+    @apply mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide;
+    color: #0F766E;
+  }
+  .fab-ficha-label {
+    @apply text-[10px] font-semibold uppercase tracking-wide;
+    color: #0D9488;
+  }
+
   .fab-chip-alerta {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
     color: #B45309;
@@ -270,6 +290,8 @@
 
 .dark .fab-table thead th { background-color: #000000 !important; color: #F8FAFC !important; }
 .dark .fab-comentario { background-color: rgba(16, 185, 129, 0.12) !important; border-color: #065F46 !important; color: #6EE7B7 !important; }
+.dark .fab-ficha { background-color: rgba(13, 148, 136, 0.12) !important; border-color: #0F766E !important; border-left-color: #2DD4BF !important; }
+.dark .fab-ficha-titulo, .dark .fab-ficha-label { color: #5EEAD4 !important; }
 .dark .fab-tab.activo { background-color: #000000 !important; }
 .dark .fab-chip-alerta { background-color: rgba(245, 158, 11, 0.16) !important; color: #FCD34D !important; }
 .dark .fab-chip-alerta-fuerte { background-color: rgba(239, 68, 68, 0.18) !important; color: #FCA5A5 !important; }
