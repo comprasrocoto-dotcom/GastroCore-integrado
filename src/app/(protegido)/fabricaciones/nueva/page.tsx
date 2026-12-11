@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, resolverSedeActiva } from "@/lib/data/sedes";
+import { getSedesVisibles, getSedesFisicasOcultas, resolverSedeActiva } from "@/lib/data/sedes";
 import { listarSubrecetasParaFabricar, listarIngredientesTeoricosPorSubreceta } from "@/lib/data/fabricaciones";
 import FabricacionForm from "../FabricacionForm";
 
@@ -24,9 +24,10 @@ export default async function NuevaFabricacionPage({
   const sedeActiva = resolverSedeActiva(usuario, sedesVisibles, searchParams.sede);
   if (!sedeActiva) return <p style={{ color: "var(--muted)" }}>No hay ninguna sede disponible.</p>;
 
-  const [subrecetas, ingredientesPorSubreceta] = await Promise.all([
+  const [subrecetas, ingredientesPorSubreceta, sedesFisicas] = await Promise.all([
     listarSubrecetasParaFabricar(sedeActiva.id),
     listarIngredientesTeoricosPorSubreceta(sedeActiva.id),
+    getSedesFisicasOcultas(sedeActiva.marca_id),
   ]);
 
   return (
@@ -49,6 +50,7 @@ export default async function NuevaFabricacionPage({
         usuarioNombre={usuario.nombre}
         subrecetas={subrecetas}
         ingredientesPorSubreceta={ingredientesPorSubreceta}
+        sedesFisicas={sedesFisicas}
       />
     </div>
   );
