@@ -5,6 +5,7 @@ import { useFormState, useFormStatus } from "react-dom";
 import { crearSubrecetaCompleta, actualizarSubrecetaCompleta, type EstadoSubreceta } from "./actions";
 import { CampoNumero } from "@/components/CampoNumero";
 import InsumoAutocomplete, { type ItemOpt } from "@/components/InsumoAutocomplete";
+import ImportarIngredientesArchivo, { type LineaImportada } from "@/components/ImportarIngredientesArchivo";
 import type { InsumoSubSinVincular } from "@/lib/data/subrecetas";
 
 type Linea = {
@@ -151,6 +152,11 @@ export default function SubrecetaForm({
   const updLinea = (i: number, patch: Partial<Linea>) =>
     setLineas((p) => p.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const delLinea = (i: number) => setLineas((p) => p.filter((_, idx) => idx !== i));
+
+  // Importador de archivo plano (12/11, a pedido de Mariluz) — agrega las
+  // líneas ya resueltas al final de la tabla, igual que si se hubieran
+  // cargado a mano con "+ Agregar ingrediente".
+  const onImportarArchivo = (nuevas: LineaImportada[]) => setLineas((p) => [...p, ...nuevas]);
 
   const onElegirItem = (i: number, item: ItemOpt) => {
     updLinea(i, {
@@ -447,9 +453,12 @@ export default function SubrecetaForm({
             style={{ borderColor: "var(--line)" }}
           >
             <h2 className="font-display text-base font-semibold">Ingredientes ({lineas.length})</h2>
-            <button type="button" onClick={addLinea} className="btn-primary text-xs">
-              + Agregar ingrediente
-            </button>
+            <div className="flex items-center gap-2">
+              <ImportarIngredientesArchivo items={items} onImportar={onImportarArchivo} />
+              <button type="button" onClick={addLinea} className="btn-primary text-xs">
+                + Agregar ingrediente
+              </button>
+            </div>
           </div>
           <div className="erp-scroll">
             <table className="erp-table">
