@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
-import { getSedesVisibles, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
+import {
+  getSedesVisibles,
+  getSedeIdsParaConsultar,
+  getSedeIdsParaConsultarTodasLasMarcas,
+  resolverSedeActiva,
+} from "@/lib/data/sedes";
 import {
   listarEstadisticaConsumo,
   listarEstadisticaPorResponsable,
@@ -296,7 +301,7 @@ function TendenciaSemanal({ puntos }: { puntos: Awaited<ReturnType<typeof listar
 export default async function EstadisticasFabricacionesPage({
   searchParams,
 }: {
-  searchParams: { sede?: string; q?: string; vista?: string };
+  searchParams: { sede?: string; q?: string; vista?: string; todas?: string };
 }) {
   const usuario = await getUsuarioActual();
   if (!usuario) return null;
@@ -316,7 +321,14 @@ export default async function EstadisticasFabricacionesPage({
   const vista = searchParams.vista === "responsable" ? "responsable" : "receta";
   const q = (searchParams.q ?? "").trim().toLowerCase();
 
-  const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
+  // (11/12, a pedido de Mariluz) "Ver todas las marcas juntas" — mismo
+  // interruptor que en Historial, ver el comentario en fabricaciones/page.tsx.
+  const puedeVerTodas = sedesVisibles.length > 1;
+  const verTodas = puedeVerTodas && searchParams.todas === "1";
+
+  const sedeIds = verTodas
+    ? await getSedeIdsParaConsultarTodasLasMarcas(sedesVisibles)
+    : await getSedeIdsParaConsultar(sedeActiva);
 
   const [porReceta, porResponsable, tendencia] = await Promise.all([
     listarEstadisticaConsumo(sedeIds, MARGEN_PCT),
@@ -352,13 +364,21 @@ export default async function EstadisticasFabricacionesPage({
 
   const hrefVista = (v: "receta" | "responsable") => {
     const params = new URLSearchParams({ sede: sedeActiva.id, vista: v });
+    if (verTodas) params.set("todas", "1");
     return `/fabricaciones/estadisticas?${params.toString()}`;
   };
+
+  const paramsHistorial = new URLSearchParams({ sede: sedeActiva.id });
+  if (verTodas) paramsHistorial.set("todas", "1");
+  const paramsConTodas = new URLSearchParams({ sede: sedeActiva.id, todas: "1" });
+  if (vista === "responsable") paramsConTodas.set("vista", "responsable");
+  const paramsSinTodas = new URLSearchParams({ sede: sedeActiva.id });
+  if (vista === "responsable") paramsSinTodas.set("vista", "responsable");
 
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="eyebrow">{sedeActiva.marca_nombre} / {sedeActiva.nombre}</p>
+        <p className="eyebrow">{verTodas ? "Todas las marcas" : `${sedeActiva.marca_nombre} / ${sedeActiva.nombre}`}</p>
         <h1 className="text-xl font-semibold">Fabricaciones · Estadísticas de consumo</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Compara el promedio de lo realmente usado contra lo que dice el recetario, a través de
@@ -367,14 +387,26 @@ export default async function EstadisticasFabricacionesPage({
         </p>
       </div>
 
-      <div className="flex gap-1">
-        <Link href={`/fabricaciones?sede=${sedeActiva.id}`} className="fab-tab">
-          Historial
-        </Link>
-        <span className="fab-tab activo">Estadísticas</span>
-        <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
-          Asistente
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          <Link href={`/fabricaciones?${paramsHistorial.toString()}`} className="fab-tab">
+            Historial
+          </Link>
+          <span className="fab-tab activo">Estadísticas</span>
+          <Link href={`/fabricaciones/asistente?sede=${sedeActiva.id}`} className="fab-tab">
+            Asistente
+          </Link>
+        </div>
+
+        {puedeVerTodas && (
+          <Link
+            href={`/fabricaciones/estadisticas?${(verTodas ? paramsSinTodas : paramsConTodas).toString()}`}
+            className="text-xs underline"
+            style={{ color: "var(--muted)" }}
+          >
+            {verTodas ? "Ver solo esta marca" : "Ver todas las marcas juntas"}
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">
@@ -456,6 +488,7 @@ export default async function EstadisticasFabricacionesPage({
               <form method="get" className="flex items-end gap-3">
                 <input type="hidden" name="sede" value={sedeActiva.id} />
                 <input type="hidden" name="vista" value={vista} />
+                {verTodas && <input type="hidden" name="todas" value="1" />}
                 <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
                   {vista === "receta" ? "Filtrar receta" : "Filtrar persona"}
                   <input
