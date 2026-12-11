@@ -6,6 +6,7 @@ import { crearFabricacion, type EstadoFabricacion } from "./actions";
 import { CampoNumero } from "@/components/CampoNumero";
 import SubrecetaAutocomplete from "@/components/SubrecetaAutocomplete";
 import type { OpcionSubrecetaFabricar, IngredienteTeorico } from "@/lib/data/fabricaciones";
+import type { SedeFisica } from "@/lib/data/sedes";
 
 type Linea = IngredienteTeorico & { cantidadReal: number };
 
@@ -31,11 +32,21 @@ export default function FabricacionForm({
   usuarioNombre,
   subrecetas,
   ingredientesPorSubreceta,
+  sedesFisicas,
 }: {
   sedeId: string;
   usuarioNombre: string;
   subrecetas: OpcionSubrecetaFabricar[];
   ingredientesPorSubreceta: Record<string, IngredienteTeorico[]>;
+  /**
+   * Locales físicos reales de la marca (11/12) donde esta fabricación
+   * pudo haberse hecho — ej. Rocoto Laureles/Provenza/Amsterdam. Si viene
+   * vacío (el caso normal: una marca = un solo local), no se agrega
+   * ningún campo nuevo y la fabricación queda ligada a `sedeId` tal como
+   * siempre. Si trae opciones, se vuelve obligatorio elegir una y esa es
+   * la que se manda como `sede_id` en vez de la sede "catálogo".
+   */
+  sedesFisicas: SedeFisica[];
 }) {
   const [estado, formAction] = useFormState<EstadoFabricacion, FormData>(crearFabricacion, {
     error: null,
@@ -45,7 +56,10 @@ export default function FabricacionForm({
   const [cantidadPreparada, setCantidadPreparada] = useState(0);
   const [observacion, setObservacion] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
+  const [sedeFisicaId, setSedeFisicaId] = useState("");
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
+
+  const sedeParaGuardar = sedesFisicas.length > 0 ? sedeFisicaId : sedeId;
 
   const subrecetaElegida = useMemo(
     () => subrecetas.find((s) => s.id === subrecetaId) ?? null,
@@ -77,6 +91,11 @@ export default function FabricacionForm({
   );
 
   function alEnviar(e: React.FormEvent<HTMLFormElement>) {
+    if (sedesFisicas.length > 0 && !sedeFisicaId) {
+      setErrorLocal("Elegí en cuál sede física se hizo esta fabricación.");
+      e.preventDefault();
+      return;
+    }
     if (!subrecetaId) {
       setErrorLocal("Elegí qué subreceta se preparó.");
       e.preventDefault();
@@ -97,7 +116,7 @@ export default function FabricacionForm({
 
   return (
     <form action={formAction} onSubmit={alEnviar} className="flex flex-col gap-4">
-      <input type="hidden" name="sede_id" value={sedeId} />
+      <input type="hidden" name="sede_id" value={sedeParaGuardar} />
       <input type="hidden" name="subreceta_id" value={subrecetaId} />
       <input type="hidden" name="cantidad_preparada" value={cantidadPreparada} />
       <input type="hidden" name="unidad_codigo" value={subrecetaElegida?.unidad_codigo ?? ""} />
@@ -106,6 +125,27 @@ export default function FabricacionForm({
       <input type="hidden" name="ingredientes_json" value={ingredientesJson} />
 
       <div className="card grid gap-4 p-5 lg:grid-cols-2">
+        {sedesFisicas.length > 0 && (
+          <label className="flex flex-col gap-1 lg:col-span-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Sede física de producción <span style={{ color: "var(--danger)" }}>*</span>
+            </span>
+            <select
+              value={sedeFisicaId}
+              onChange={(e) => setSedeFisicaId(e.target.value)}
+              required
+              className="rounded-md border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+            >
+              <option value="">Selecciona el local donde se hizo...</option>
+              {sedesFisicas.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Subreceta</span>
           <SubrecetaAutocomplete value={subrecetaId} items={subrecetas} onSelect={elegirSubreceta} />
