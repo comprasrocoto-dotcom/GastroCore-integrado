@@ -173,25 +173,33 @@ export type FilaFabricacion = {
   unidad_codigo: string | null;
   responsable_nombre: string;
   tiene_observacion: boolean;
+  sede_nombre: string;
 };
 
 /**
- * Historial de fabricaciones de una sede, con los mismos tres filtros que
- * tenía el "Registro de Recetas" viejo: fecha, nombre de la subreceta y
+ * Historial de fabricaciones, con los mismos tres filtros que tenía el
+ * "Registro de Recetas" viejo: fecha, nombre de la subreceta y
  * responsable. `fechaDesde`/`fechaHasta` son fechas (YYYY-MM-DD) tal como
  * las manda un <input type="date">.
+ *
+ * Desde el 11/12 recibe una LISTA de sedes en vez de una sola: para una
+ * marca normal (un solo local) sigue siendo un arreglo de un elemento,
+ * sin cambios; para Rocoto/Malanga, que ahora registran cada fabricación
+ * en su sede física real (Laureles, Provenza, etc.) en vez de en la sede
+ * "catálogo", acá se le pasan todas las sedes físicas de la marca para
+ * que el historial de la pantalla siga mostrando todo junto.
  */
 export async function listarFabricaciones(
-  sedeId: string,
+  sedeIds: string[],
   filtros?: { fechaDesde?: string; fechaHasta?: string; subreceta?: string; responsable?: string }
 ): Promise<FilaFabricacion[]> {
   const supabase = createClient();
   let query = supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre)"
+      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre)"
     )
-    .eq("sede_id", sedeId)
+    .in("sede_id", sedeIds)
     .order("fecha", { ascending: false })
     .limit(500);
 
@@ -208,6 +216,7 @@ export async function listarFabricaciones(
     .map((fila) => {
       const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
       const usuario = fila.usuarios as unknown as { nombre: string } | null;
+      const sede = fila.sedes as unknown as { nombre: string } | null;
       return {
         id: fila.id as string,
         fecha: fila.fecha as string,
@@ -216,6 +225,7 @@ export async function listarFabricaciones(
         unidad_codigo: fila.unidad_codigo as string | null,
         responsable_nombre: usuario?.nombre ?? "—",
         tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
+        sede_nombre: sede?.nombre ?? "—",
       };
     })
     .filter((f) => (qSubreceta ? f.subreceta_nombre.toLowerCase().includes(qSubreceta) : true))
@@ -236,7 +246,7 @@ export async function listarFabricacionesPorSubreceta(
   const supabase = createClient();
   const { data, error } = await supabase
     .from("fabricaciones")
-    .select("id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre)")
+    .select("id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre)")
     .eq("subreceta_id", subrecetaId)
     .order("fecha", { ascending: false })
     .limit(limite);
@@ -246,6 +256,7 @@ export async function listarFabricacionesPorSubreceta(
   return data.map((fila) => {
     const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
     const usuario = fila.usuarios as unknown as { nombre: string } | null;
+    const sede = fila.sedes as unknown as { nombre: string } | null;
     return {
       id: fila.id as string,
       fecha: fila.fecha as string,
@@ -254,6 +265,7 @@ export async function listarFabricacionesPorSubreceta(
       unidad_codigo: fila.unidad_codigo as string | null,
       responsable_nombre: usuario?.nombre ?? "—",
       tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
+      sede_nombre: sede?.nombre ?? "—",
     };
   });
 }
@@ -359,19 +371,20 @@ type FilaCrudaEstadistica = {
 
 /**
  * Trae, en una sola consulta, cada línea de ingrediente de cada
- * fabricación de la sede — es la base compartida de la que se arman las
- * tres vistas de Estadísticas (`listarEstadisticaConsumo`,
+ * fabricación de la sede (o sedes — ver comentario de `listarFabricaciones`
+ * del 11/12 sobre Rocoto/Malanga) — es la base compartida de la que se
+ * arman las tres vistas de Estadísticas (`listarEstadisticaConsumo`,
  * `listarEstadisticaPorResponsable` y `listarTendenciaSemanal`), para no
  * repetir la consulta ni la lógica de armado tres veces.
  */
-async function obtenerFilasCrudasEstadistica(sedeId: string): Promise<FilaCrudaEstadistica[]> {
+async function obtenerFilasCrudasEstadistica(sedeIds: string[]): Promise<FilaCrudaEstadistica[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("fabricaciones_ingredientes")
     .select(
       "nombre_item, unidad_codigo, cantidad_teorica, cantidad_real, tipo_item, insumos(coste), subrecetas!subreceta_id(costo_unitario), fabricaciones!inner(id, fecha, subreceta_id, sede_id, usuario_id, subrecetas(nombre), usuarios(nombre))"
     )
-    .eq("fabricaciones.sede_id", sedeId);
+    .in("fabricaciones.sede_id", sedeIds);
 
   if (error || !data) return [];
 
@@ -497,10 +510,10 @@ function impactoMonetarioTotal(ingredientes: EstadisticaIngrediente[]): number {
  * disponible en `ingredientes`.
  */
 export async function listarEstadisticaConsumo(
-  sedeId: string,
+  sedeIds: string[],
   margenPct = MARGEN_TOLERANCIA_PCT
 ): Promise<EstadisticaSubreceta[]> {
-  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+  const filas = await obtenerFilasCrudasEstadistica(sedeIds);
 
   const porSubreceta = new Map<
     string,
@@ -559,10 +572,10 @@ export async function listarEstadisticaConsumo(
  * o de menos) en lo que fabrica.
  */
 export async function listarEstadisticaPorResponsable(
-  sedeId: string,
+  sedeIds: string[],
   margenPct = MARGEN_TOLERANCIA_PCT
 ): Promise<EstadisticaResponsable[]> {
-  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+  const filas = await obtenerFilasCrudasEstadistica(sedeIds);
 
   const porResponsable = new Map<
     string,
@@ -630,8 +643,8 @@ function lunesDeLaSemana(fechaIso: string): string {
  * por receta). Con poco volumen todavía va a verse con pocas semanas —
  * se va llenando solo a medida que se cargan más fabricaciones.
  */
-export async function listarTendenciaSemanal(sedeId: string): Promise<PuntoTendenciaSemanal[]> {
-  const filas = await obtenerFilasCrudasEstadistica(sedeId);
+export async function listarTendenciaSemanal(sedeIds: string[]): Promise<PuntoTendenciaSemanal[]> {
+  const filas = await obtenerFilasCrudasEstadistica(sedeIds);
 
   const porFabricacion = new Map<string, { fecha: string; desviacionesAbs: number[] }>();
   for (const fila of filas) {
@@ -671,6 +684,15 @@ export type DetalleFabricacion = {
   fecha: string;
   sede_id: string;
   sede_nombre: string | null;
+  /**
+   * Marca a la que pertenece la sede de esta fabricación (11/12) — hace
+   * falta para armar el link de "Volver" con la sede CATÁLOGO de la
+   * marca (la que usan Recetas/Insumos/Costeo y aparece en el selector
+   * general), ya que `sede_id` puede ser una sede física que solo existe
+   * para Fabricaciones (ver `getSedesFisicasOcultas`) y no aparece en ese
+   * selector.
+   */
+  marca_id: string | null;
   subreceta_nombre: string;
   cantidad_preparada: number;
   unidad_codigo: string | null;
@@ -691,7 +713,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
   const { data, error } = await supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, sede_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, sedes(nombre), subrecetas(nombre), usuarios(nombre)"
+      "id, fecha, sede_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, sedes(nombre, marca_id), subrecetas(nombre), usuarios(nombre)"
     )
     .eq("id", id)
     .single();
@@ -704,7 +726,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
     .eq("fabricacion_id", id)
     .order("orden");
 
-  const sede = data.sedes as unknown as { nombre: string } | null;
+  const sede = data.sedes as unknown as { nombre: string; marca_id: string } | null;
   const subreceta = data.subrecetas as unknown as { nombre: string } | null;
   const usuario = data.usuarios as unknown as { nombre: string } | null;
 
@@ -713,6 +735,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
     fecha: data.fecha as string,
     sede_id: data.sede_id as string,
     sede_nombre: sede?.nombre ?? null,
+    marca_id: sede?.marca_id ?? null,
     subreceta_nombre: subreceta?.nombre ?? "—",
     cantidad_preparada: Number(data.cantidad_preparada),
     unidad_codigo: data.unidad_codigo as string | null,
