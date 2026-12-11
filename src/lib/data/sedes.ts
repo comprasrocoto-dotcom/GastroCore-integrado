@@ -23,6 +23,7 @@ export async function getSedesVisibles(): Promise<SedeConMarca[]> {
     .from("sedes")
     .select("id, nombre, marca_id, marcas(nombre)")
     .eq("activo", true)
+    .eq("visible_selector_general", true)
     .order("nombre");
 
   if (error || !data) return [];
@@ -36,6 +37,51 @@ export async function getSedesVisibles(): Promise<SedeConMarca[]> {
       marca_nombre: marca?.nombre ?? "",
     };
   });
+}
+
+export type SedeFisica = { id: string; nombre: string };
+
+/**
+ * Sedes físicas de producción (11/12) que NO aparecen en el selector
+ * general de arriba — hoy son los locales reales de Rocoto y Malanga
+ * (Laureles, Provenza, Amsterdam, Ciudad del Río), agregados aparte de la
+ * sede "catálogo" de cada marca para que Recetas/Insumos/Costeo sigan
+ * funcionando exactamente igual que siempre (una sola sede por marca).
+ * Solo las usa el selector propio de "Nueva fabricación": si una marca no
+ * tiene ninguna (el caso normal, una marca = un solo local), esta función
+ * devuelve un arreglo vacío y el formulario no agrega ningún campo nuevo.
+ */
+export async function getSedesFisicasOcultas(marcaId: string): Promise<SedeFisica[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("sedes")
+    .select("id, nombre")
+    .eq("marca_id", marcaId)
+    .eq("activo", true)
+    .eq("punto_fabricacion", true)
+    .eq("visible_selector_general", false)
+    .order("nombre");
+
+  if (error || !data) return [];
+
+  return data.map((fila) => ({ id: fila.id as string, nombre: fila.nombre as string }));
+}
+
+/**
+ * Para pantallas que leen/agregan fabricaciones (Historial, Estadísticas,
+ * Asistente): qué sede_id hay que incluir en la consulta. Para una marca
+ * normal (sin sedes físicas propias) es solo la sede activa, igual que
+ * siempre. Para Rocoto/Malanga incluye también sus locales físicos, para
+ * que la pantalla de la marca siga mostrando todo junto aunque cada
+ * fabricación quede guardada en su sede física real (no en la sede
+ * "catálogo"). Se incluye la sede catálogo también por las dudas (nunca
+ * está de más, no trae nada si no tiene fabricaciones propias).
+ */
+export async function getSedeIdsParaConsultar(
+  sedeActiva: Pick<SedeConMarca, "id" | "marca_id">
+): Promise<string[]> {
+  const fisicas = await getSedesFisicasOcultas(sedeActiva.marca_id);
+  return fisicas.length > 0 ? [sedeActiva.id, ...fisicas.map((s) => s.id)] : [sedeActiva.id];
 }
 
 /**
