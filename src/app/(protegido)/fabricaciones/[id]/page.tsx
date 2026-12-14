@@ -3,10 +3,15 @@ import { notFound } from "next/navigation";
 import { getUsuarioActual, tieneModulo, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
 import { obtenerFabricacion, calcularResumenDesvio, MARGEN_TOLERANCIA_PCT } from "@/lib/data/fabricaciones";
 import { getSedesVisibles } from "@/lib/data/sedes";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import BotonEliminarFabricacion from "../BotonEliminarFabricacion";
 
 const fecha = (iso: string) =>
-  new Date(iso).toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" });
+  new Date(iso).toLocaleString("es-CO", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: ZONA_HORARIA_COLOMBIA,
+  });
 
 const conSigno = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
 
