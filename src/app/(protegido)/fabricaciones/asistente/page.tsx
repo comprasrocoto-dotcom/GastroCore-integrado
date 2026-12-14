@@ -2,8 +2,7 @@ import Link from "next/link";
 import { getUsuarioActual, tieneModulo } from "@/lib/auth/usuario-actual";
 import { getSedesVisibles, getSedesFisicasOcultas, getSedeIdsParaConsultar, resolverSedeActiva } from "@/lib/data/sedes";
 import {
-  listarSubrecetasParaFabricar,
-  listarIngredientesTeoricosPorSubreceta,
+  obtenerSubrecetasParaFabricar,
   listarEstadisticaConsumo,
   listarEstadisticaPorResponsable,
   MARGEN_TOLERANCIA_PCT,
@@ -41,9 +40,8 @@ export default async function AsistenteFabricacionesPage({
 
   const sedeIds = await getSedeIdsParaConsultar(sedeActiva);
 
-  const [subrecetas, ingredientesPorSubreceta, sedesFisicas, porReceta, porResponsable] = await Promise.all([
-    listarSubrecetasParaFabricar(sedeActiva.id),
-    listarIngredientesTeoricosPorSubreceta(sedeActiva.id),
+  const [{ subrecetas, ingredientesPorSubreceta }, sedesFisicas, porReceta, porResponsable] = await Promise.all([
+    obtenerSubrecetasParaFabricar(sedeActiva),
     getSedesFisicasOcultas(sedeActiva.marca_id),
     listarEstadisticaConsumo(sedeIds),
     listarEstadisticaPorResponsable(sedeIds),
