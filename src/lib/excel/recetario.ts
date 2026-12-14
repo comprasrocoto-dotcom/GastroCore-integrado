@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { foodCost } from "@/lib/costeo";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 type RecetaFila = {
   nombre: string;
@@ -260,6 +261,7 @@ export async function generarExcelRecetario(datos: {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: ZONA_HORARIA_COLOMBIA,
   });
   const detalles = [incluyeFichas ? "con fichas técnicas" : "sin fichas técnicas", soloActivas ? "solo activas" : "activas e inactivas"];
   shPortada.getCell("B6").value = `Generado: ${generado}   ·   ${detalles.join("   ·   ")}`;
