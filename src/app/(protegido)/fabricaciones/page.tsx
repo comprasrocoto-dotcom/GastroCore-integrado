@@ -7,10 +7,15 @@ import {
   resolverSedeActiva,
 } from "@/lib/data/sedes";
 import { listarFabricaciones } from "@/lib/data/fabricaciones";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
 
 const fecha = (iso: string) =>
-  new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" });
+  new Date(iso).toLocaleString("es-CO", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: ZONA_HORARIA_COLOMBIA,
+  });
 
 /**
  * Historial de Fabricaciones (07/12) — reemplaza al "Registro de Recetas"
