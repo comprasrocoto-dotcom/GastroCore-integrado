@@ -186,10 +186,12 @@ export async function cambiarEstadoUsuario(formData: FormData) {
 /**
  * Editar un usuario que ya existe: rol, sedes asignadas (o marca/alcance
  * según el rol), módulos permitidos y área. A propósito NO se puede
- * cambiar desde acá el nombre, el correo ni la contraseña — son datos
- * de login/identidad que quedan fuera de esta pantalla por ahora; si
- * hace falta tocarlos, se avisa y se construye aparte. El rol sí se
- * puede cambiar desde el 27/10, junto con los roles reales.
+ * cambiar desde acá el nombre ni el correo — son datos de login/
+ * identidad que quedan fuera de esta pantalla por ahora; si hace falta
+ * tocarlos, se avisa y se construye aparte. El rol sí se puede cambiar
+ * desde el 27/10, junto con los roles reales. La contraseña SÍ se puede
+ * cambiar desde acá, pero por su propia acción — ver
+ * `cambiarPasswordUsuario` más abajo.
  */
 export async function actualizarUsuario(
   _estadoPrevio: EstadoUsuario,
@@ -270,6 +272,55 @@ export async function actualizarUsuario(
   revalidatePath("/usuarios");
   revalidatePath(`/usuarios/${id}`);
   return { error: null };
+}
+
+export type EstadoPassword = { error: string | null; ok: boolean };
+
+/**
+ * Cambiar la contraseña de un usuario que ya existe (12/12, a pedido de
+ * Mariluz: antes esta pantalla decía explícitamente que no se podía
+ * tocar desde acá). Mismo mecanismo que `crearUsuario` — el Admin
+ * multi-marca le pone una contraseña nueva directamente (no se envía
+ * ningún correo de "recuperar contraseña"), usando la service_role key
+ * vía `createAdminClient()`. Acción aparte de `actualizarUsuario` porque
+ * vive en su propio formulario en la pantalla (ver
+ * `CambiarPasswordForm.tsx`), no se mezcla con el resto de los campos.
+ */
+export async function cambiarPasswordUsuario(
+  _estadoPrevio: EstadoPassword,
+  formData: FormData
+): Promise<EstadoPassword> {
+  await requireMaestro();
+
+  const id = String(formData.get("id") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirmar = String(formData.get("password_confirmar") ?? "");
+
+  if (!id) return { error: "Falta el usuario.", ok: false };
+  if (!password) return { error: "Escribí la contraseña nueva.", ok: false };
+  if (password.length < 8) {
+    return { error: "La contraseña tiene que tener al menos 8 caracteres.", ok: false };
+  }
+  if (password !== confirmar) {
+    return { error: "Las dos contraseñas no coinciden.", ok: false };
+  }
+
+  let adminClient;
+  try {
+    adminClient = createAdminClient();
+  } catch (e) {
+    return {
+      error: e instanceof Error ? e.message : "No se pudo preparar el cambio de contraseña.",
+      ok: false,
+    };
+  }
+
+  const { error: errorAuth } = await adminClient.auth.admin.updateUserById(id, { password });
+  if (errorAuth) {
+    return { error: `No se pudo cambiar la contraseña: ${errorAuth.message}`, ok: false };
+  }
+
+  return { error: null, ok: true };
 }
 
 export type UsuarioParaEditar = {
