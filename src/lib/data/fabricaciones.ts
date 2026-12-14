@@ -1,5 +1,11 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { obtenerSedeCatalogoDeMarca } from "./sedes";
+
+// Cualquier cliente de Supabase sirve en las dos funciones de abajo (el
+// normal, con RLS, o el de service_role) — solo usan `.from(...)`.
+type ClienteSupabase = ReturnType<typeof createClient>;
 
 /**
  * Datos del módulo "Fabricaciones" (07/12) — reemplaza al "Registro de
@@ -29,8 +35,10 @@ export type OpcionSubrecetaFabricar = {
  * una subreceta como INGREDIENTE de otra receta), acá además hace falta el
  * `rendimiento` teórico para mostrarlo y guardarlo como referencia.
  */
-export async function listarSubrecetasParaFabricar(sedeId: string): Promise<OpcionSubrecetaFabricar[]> {
-  const supabase = createClient();
+export async function listarSubrecetasParaFabricar(
+  sedeId: string,
+  supabase: ClienteSupabase = createClient()
+): Promise<OpcionSubrecetaFabricar[]> {
   const { data, error } = await supabase
     .from("subrecetas")
     .select("id, nombre, unidad_rendimiento_codigo, rendimiento, insumos(referencia)")
@@ -70,9 +78,9 @@ export type IngredienteTeorico = {
  * al elegir una subreceta no hace falta ir al servidor a buscar su receta.
  */
 export async function listarIngredientesTeoricosPorSubreceta(
-  sedeId: string
+  sedeId: string,
+  supabase: ClienteSupabase = createClient()
 ): Promise<Record<string, IngredienteTeorico[]>> {
-  const supabase = createClient();
   const { data, error } = await supabase
     .from("ingredientes_receta")
     .select(
@@ -101,6 +109,53 @@ export async function listarIngredientesTeoricosPorSubreceta(
     });
   }
   return porSubreceta;
+}
+
+/**
+ * Subrecetas + receta teórica para "Nueva fabricación" (y "Cargar una
+ * fabricación nueva" del Asistente), ya resueltas para la sede activa que
+ * corresponda. Las subrecetas viven solo en la sede "catálogo" de cada
+ * marca (ver `obtenerSedeCatalogoDeMarca` en lib/data/sedes.ts) — así que
+ * si `sedeActiva` es una sede física de producción sin subrecetas propias
+ * (14/12, reporte de Mariluz: "no deja hacer las fabricaciones en ciudad
+ * del río", para el usuario "Malanga" asignado directo a esa sede física),
+ * se traen prestadas de la sede catálogo con el cliente de service_role —
+ * mismo criterio que ya usa el Recetario. El campo "Sede física de
+ * producción" del formulario no cambia: sigue siendo donde de verdad se
+ * guarda la fabricación.
+ */
+export async function obtenerSubrecetasParaFabricar(sedeActiva: {
+  id: string;
+  marca_id: string;
+}): Promise<{
+  subrecetas: OpcionSubrecetaFabricar[];
+  ingredientesPorSubreceta: Record<string, IngredienteTeorico[]>;
+}> {
+  const catalogo = await obtenerSedeCatalogoDeMarca(sedeActiva.marca_id);
+  const prestado = !!catalogo && catalogo.id !== sedeActiva.id;
+
+  if (!prestado) {
+    const [subrecetas, ingredientesPorSubreceta] = await Promise.all([
+      listarSubrecetasParaFabricar(sedeActiva.id),
+      listarIngredientesTeoricosPorSubreceta(sedeActiva.id),
+    ]);
+    return { subrecetas, ingredientesPorSubreceta };
+  }
+
+  let adminClient;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    // Sin SUPABASE_SERVICE_ROLE_KEY cargada no se puede traer el Recetario
+    // prestado — se sigue mostrando vacío en vez de romper la pantalla.
+    return { subrecetas: [], ingredientesPorSubreceta: {} };
+  }
+
+  const [subrecetas, ingredientesPorSubreceta] = await Promise.all([
+    listarSubrecetasParaFabricar(catalogo.id, adminClient),
+    listarIngredientesTeoricosPorSubreceta(catalogo.id, adminClient),
+  ]);
+  return { subrecetas, ingredientesPorSubreceta };
 }
 
 export type LineaFabricacion = {
