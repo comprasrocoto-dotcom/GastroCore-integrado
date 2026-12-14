@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { foodCost, utilidad } from "@/lib/costeo";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 const AZUL = "FF1E3A5F"; // mismo azul de marca (#1E3A5F) que el resto de la app, en ARGB para exceljs
 const BLANCO = "FFFFFFFF";
@@ -79,6 +80,7 @@ export async function generarExcelPanelDetalle(datos: {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: ZONA_HORARIA_COLOMBIA,
   });
   const partesGenerado = [`Generado: ${generado}`, `${filas.length} receta(s)`, ...detalleFiltros];
   const filaGenerado = sh.addRow([partesGenerado.join("   ·   ")]);
