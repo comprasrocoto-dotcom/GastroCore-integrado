@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type RGB, type PDFFont, type PDFPage } from "pdf-lib";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 type IngredienteLinea = {
   tipo_item: "insumo" | "subreceta";
@@ -69,10 +70,12 @@ export async function generarPdfFabricacion(datos: {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: ZONA_HORARIA_COLOMBIA,
   });
   const fechaFabricacion = new Date(fabricacion.fecha).toLocaleString("es-CO", {
     dateStyle: "long",
     timeStyle: "short",
+    timeZone: ZONA_HORARIA_COLOMBIA,
   });
   const paginas: PDFPage[] = [];
 
