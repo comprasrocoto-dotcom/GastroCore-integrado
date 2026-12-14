@@ -7,6 +7,7 @@ import { calcularResumenCosteo } from "@/lib/costeo";
 import { obtenerConfiguracionCosteo } from "@/lib/data/configuracion";
 import { obtenerFichaPorReceta } from "@/lib/data/fichas";
 import { listarHistorialReceta } from "@/lib/data/historial";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import SubidaFoto from "@/components/SubidaFoto";
 import { actualizarFotoReceta, guardarFicha } from "../actions";
 
@@ -41,7 +42,13 @@ const inputClase =
 
 const money = (n: number) => "$" + (n || 0).toLocaleString("es-CO", { maximumFractionDigits: 0 });
 const fecha = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+  iso
+    ? new Date(iso).toLocaleString("es-CO", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: ZONA_HORARIA_COLOMBIA,
+      })
+    : "—";
 
 export default async function RecetaDetallePage({
   params,
@@ -287,7 +294,7 @@ export default async function RecetaDetallePage({
                     {historial.map((h) => (
                       <tr key={h.id}>
                         <td>v{h.version}</td>
-                        <td>{new Date(h.fecha).toLocaleString("es-CO")}</td>
+                        <td>{new Date(h.fecha).toLocaleString("es-CO", { timeZone: ZONA_HORARIA_COLOMBIA })}</td>
                         <td>{h.accion ?? "—"}</td>
                         <td>{h.usuario_nombre ?? "—"}</td>
                         <td className="text-right fin-value">
