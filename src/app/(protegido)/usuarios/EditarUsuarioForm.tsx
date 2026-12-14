@@ -34,9 +34,11 @@ function BotonGuardar() {
 
 /**
  * Editar un usuario que ya existe — rol, sedes, módulos permitidos y
- * área. A propósito no se puede cambiar nombre, correo ni contraseña
- * desde acá (ver `actualizarUsuario` en actions.ts). El rol sí se puede
- * cambiar desde el 27/10, junto con los roles reales.
+ * área. A propósito no se puede cambiar nombre ni correo desde acá (ver
+ * `actualizarUsuario` en actions.ts). El rol sí se puede cambiar desde
+ * el 27/10, junto con los roles reales. La contraseña se cambia en un
+ * formulario aparte debajo de este (ver `CambiarPasswordForm`), para no
+ * mezclar un cambio de contraseña con el resto de los campos.
  */
 export default function EditarUsuarioForm({
   usuario,
@@ -93,7 +95,7 @@ export default function EditarUsuarioForm({
           {usuario.email}
         </p>
         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-          El nombre, el correo y la contraseña no se cambian desde acá.
+          El nombre y el correo no se cambian desde acá. La contraseña sí, más abajo.
         </p>
       </div>
 
