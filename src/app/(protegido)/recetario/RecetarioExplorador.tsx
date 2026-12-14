@@ -47,8 +47,18 @@ export default function RecetarioExplorador({
   const [busqueda, setBusqueda] = useState("");
   const [seccion, setSeccion] = useState<Seccion>("todas");
   const [detalle, setDetalle] = useState<RecetarioDetalle | null>(null);
+  const [origenDetalle, setOrigenDetalle] = useState<string | null>(null);
   const [cargando, setCargando] = useState<string | null>(null);
   const [fotoAmpliada, setFotoAmpliada] = useState<string | null>(null);
+
+  // Si esta sede todavía no tiene su propio Recetario cargado (sede
+  // física de producción, no la sede "catálogo" de la marca), lo que se
+  // ve viene prestado de esa sede catálogo — avisa de dónde sale, en vez
+  // de parecer propio de acá (12/12, reporte de Mariluz: "no me sale
+  // nada de recetas" para una sede física).
+  const nombresOrigen = new Set(items.map((i) => i.origenSedeNombre).filter(Boolean));
+  const avisoOrigen =
+    nombresOrigen.size === 1 ? (Array.from(nombresOrigen)[0] as string) : null;
 
   // Lista plana de familias (todas las áreas juntas) — se usa solo para
   // asignarle un color consistente a cada familia (familiaColorMap), sin
@@ -150,6 +160,7 @@ export default function RecetarioExplorador({
     try {
       const data = await cargarDetalleRecetario(item.tipo, item.id);
       setDetalle(data);
+      setOrigenDetalle(item.origenSedeNombre);
     } finally {
       setCargando(null);
     }
@@ -184,6 +195,16 @@ export default function RecetarioExplorador({
         <h1 className="mt-1 font-serif text-2xl text-white">{tituloRecetario}</h1>
         <p className="mt-1 text-xs text-white/60">{items.length} preparaciones</p>
       </div>
+
+      {avisoOrigen && (
+        <p
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          role="status"
+        >
+          Esta sede todavía no tiene su propio Recetario cargado — se está mostrando el de{" "}
+          <strong>{avisoOrigen}</strong>.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
         <aside className="card flex flex-col gap-1 self-start p-3">
@@ -316,7 +337,10 @@ export default function RecetarioExplorador({
       {detalle && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setDetalle(null)}
+          onClick={() => {
+            setDetalle(null);
+            setOrigenDetalle(null);
+          }}
         >
           <div
             className="card max-h-[90vh] w-full max-w-2xl overflow-y-auto p-0"
@@ -333,13 +357,22 @@ export default function RecetarioExplorador({
               </p>
               <h2 className="mt-0.5 pr-8 font-serif text-xl text-white">{detalle.nombre}</h2>
               <button
-                onClick={() => setDetalle(null)}
+                onClick={() => {
+                  setDetalle(null);
+                  setOrigenDetalle(null);
+                }}
                 className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
                 aria-label="Cerrar"
               >
                 ✕
               </button>
             </div>
+
+            {origenDetalle && (
+              <p className="border-b border-amber-100 bg-amber-50 px-5 py-2 text-xs text-amber-800">
+                Esta preparación es del Recetario de <strong>{origenDetalle}</strong>.
+              </p>
+            )}
 
             {detalle.foto_url && (
               <div className="relative h-64 w-full bg-slate-100">
