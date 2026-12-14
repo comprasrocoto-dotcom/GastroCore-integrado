@@ -9,6 +9,20 @@ export type SedeConMarca = {
   marca_nombre: string;
 };
 
+function mapearSedes(
+  data: { id: unknown; nombre: unknown; marca_id: unknown; marcas: unknown }[]
+): SedeConMarca[] {
+  return data.map((fila) => {
+    const marca = fila.marcas as unknown as { nombre: string } | null;
+    return {
+      id: fila.id as string,
+      nombre: fila.nombre as string,
+      marca_id: fila.marca_id as string,
+      marca_nombre: marca?.nombre ?? "",
+    };
+  });
+}
+
 /**
  * Marcas y sedes visibles para el usuario actual, ya filtradas por RLS
  * (sede_aislamiento / marcas_lectura / sedes_lectura) — no hace falta
@@ -16,6 +30,18 @@ export type SedeConMarca = {
  * el 26/10 esto puede traer más de una sede también para un Chef/Lector
  * (antes siempre traía como mucho una), porque sede_visible() ahora
  * revisa la tabla usuario_sedes en vez de una sola sede fija.
+ *
+ * Primero se pide solo la sede "catálogo" de cada marca
+ * (visible_selector_general=true) — es el caso normal, para que el
+ * selector general no se llene de sedes físicas de producción que no
+ * tienen su propio Recetario/Recetas/Insumos. Pero si eso da vacío (14/12,
+ * caso real: empleados como "Malanga", Carlos Mario Salazar, Cesar
+ * Augusto, Patricia o "Recetario Bar", a quienes en Usuarios se les asignó
+ * directamente una sede física — ej. Malanga Ciudad del Río — y no la
+ * sede catálogo de su marca), se usan las sedes físicas que sí puede ver:
+ * si no, para esas cuentas nunca habría ninguna sede activa y cualquier
+ * pantalla protegida se cortaría en "No hay ninguna sede disponible",
+ * aunque tengan permiso de verdad para usar la app.
  */
 export async function getSedesVisibles(): Promise<SedeConMarca[]> {
   const supabase = createClient();
@@ -26,17 +52,18 @@ export async function getSedesVisibles(): Promise<SedeConMarca[]> {
     .eq("visible_selector_general", true)
     .order("nombre");
 
-  if (error || !data) return [];
+  if (error) return [];
+  if (data && data.length > 0) return mapearSedes(data);
 
-  return data.map((fila) => {
-    const marca = fila.marcas as unknown as { nombre: string } | null;
-    return {
-      id: fila.id as string,
-      nombre: fila.nombre as string,
-      marca_id: fila.marca_id as string,
-      marca_nombre: marca?.nombre ?? "",
-    };
-  });
+  const { data: fisicas, error: errorFisicas } = await supabase
+    .from("sedes")
+    .select("id, nombre, marca_id, marcas(nombre)")
+    .eq("activo", true)
+    .eq("visible_selector_general", false)
+    .order("nombre");
+
+  if (errorFisicas || !fisicas) return [];
+  return mapearSedes(fisicas);
 }
 
 export type SedeFisica = { id: string; nombre: string };
