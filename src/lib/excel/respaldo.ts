@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 const AZUL = "FF1E3A5F";
 const BLANCO = "FFFFFFFF";
@@ -163,7 +164,7 @@ export async function generarExcelRespaldo(datos: {
   const shPortada = wb.addWorksheet("Respaldo", { views: [{ showGridLines: false }] });
   shPortada.getCell("A1").value = `Respaldo de ${sedeNombre}`;
   shPortada.getCell("A1").font = { bold: true, size: 14 };
-  shPortada.getCell("A2").value = `Generado el ${new Date().toLocaleDateString("es-CO")}`;
+  shPortada.getCell("A2").value = `Generado el ${new Date().toLocaleDateString("es-CO", { timeZone: ZONA_HORARIA_COLOMBIA })}`;
   shPortada.getCell("A3").value =
     "Copia de los datos maestros (insumos, familias, subrecetas, recetas). No incluye el detalle de ingredientes de cada receta ni las fichas técnicas — para eso usá la exportación del Recetario.";
   shPortada.getColumn("A").width = 90;
