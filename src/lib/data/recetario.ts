@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { obtenerSedeCatalogoDeMarca } from "./sedes";
 import { obtenerFichaPorSubreceta } from "./fichas-subrecetas";
 
 export type RecetarioItem = {
@@ -136,25 +137,9 @@ async function obtenerSedeCatalogo(
   const { data: propia } = await supabase.from("sedes").select("marca_id").eq("id", sedeId).maybeSingle();
   if (!propia) return null;
 
-  let adminClient;
-  try {
-    adminClient = createAdminClient();
-  } catch {
-    return null;
-  }
-
-  const { data: catalogo } = await adminClient
-    .from("sedes")
-    .select("id, nombre")
-    .eq("marca_id", propia.marca_id as string)
-    .eq("visible_selector_general", true)
-    .eq("activo", true)
-    .neq("id", sedeId)
-    .limit(1)
-    .maybeSingle();
-
-  if (!catalogo) return null;
-  return { id: catalogo.id as string, nombre: catalogo.nombre as string };
+  const catalogo = await obtenerSedeCatalogoDeMarca(propia.marca_id as string);
+  if (!catalogo || catalogo.id === sedeId) return null;
+  return { id: catalogo.id, nombre: catalogo.nombre };
 }
 
 /**
