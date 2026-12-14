@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { InsumoFila } from "@/lib/data/insumos";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 const AZUL = "FF1E3A5F"; // mismo azul de marca (#1E3A5F) que el resto de la app, en ARGB para exceljs
 const BLANCO = "FFFFFFFF";
@@ -58,6 +59,7 @@ export async function generarExcelInsumos(datos: {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: ZONA_HORARIA_COLOMBIA,
   });
   const partesGenerado = [`Generado: ${generado}`, `${insumos.length} insumo(s)`, ...detalleFiltros];
   const filaGenerado = sh.addRow([partesGenerado.join("   ·   ")]);
