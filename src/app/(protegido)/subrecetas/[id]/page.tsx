@@ -6,6 +6,7 @@ import { listarIngredientesDeSubreceta } from "@/lib/data/ingredientes";
 import { obtenerFichaPorSubreceta } from "@/lib/data/fichas-subrecetas";
 import { listarHistorialSubreceta } from "@/lib/data/historial-subrecetas";
 import { listarFabricacionesPorSubreceta } from "@/lib/data/fabricaciones";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import SubidaFoto from "@/components/SubidaFoto";
 import BotonActualizarCostoInsumo from "../BotonActualizarCostoInsumo";
 import {
@@ -24,7 +25,13 @@ const inputClase =
   "rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]";
 
 const fecha = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+  iso
+    ? new Date(iso).toLocaleString("es-CO", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: ZONA_HORARIA_COLOMBIA,
+      })
+    : "—";
 
 export default async function SubrecetaDetallePage({
   params,
@@ -289,7 +296,7 @@ export default async function SubrecetaDetallePage({
                     {historial.map((h) => (
                       <tr key={h.id}>
                         <td>v{h.version}</td>
-                        <td>{new Date(h.fecha).toLocaleString("es-CO")}</td>
+                        <td>{new Date(h.fecha).toLocaleString("es-CO", { timeZone: ZONA_HORARIA_COLOMBIA })}</td>
                         <td>{h.accion ?? "—"}</td>
                         <td>{h.usuario_nombre ?? "—"}</td>
                         <td className="text-right fin-value">
