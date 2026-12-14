@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { UsuarioActual } from "@/lib/auth/usuario-actual";
 
 export type SedeConMarca = {
@@ -64,6 +65,39 @@ export async function getSedesVisibles(): Promise<SedeConMarca[]> {
 
   if (errorFisicas || !fisicas) return [];
   return mapearSedes(fisicas);
+}
+
+/**
+ * La sede "catálogo" de una marca (`visible_selector_general = true`,
+ * `activo = true`) — la única que tiene Recetas/Subrecetas/Insumos
+ * cargados, ver el comentario de `getSedesFisicasOcultas` más abajo. Se
+ * usa con el cliente de service_role a propósito: un empleado asignado
+ * solo a una sede física por `usuario_sedes` (14/12, caso real: "Malanga",
+ * Carlos Mario Salazar, Cesar Augusto, Patricia, "Recetario Bar") no puede
+ * leer esa fila por RLS aunque sea de su propia marca (`sedes_lectura`
+ * solo amplía a "toda la marca" cuando `usuarios.marca_id` está cargado, y
+ * para estas cuentas queda en null). Devuelve `null` si la marca no tiene
+ * ninguna sede catálogo activa, o si falta la service_role key.
+ */
+export async function obtenerSedeCatalogoDeMarca(marcaId: string): Promise<SedeConMarca | null> {
+  let adminClient;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    return null;
+  }
+
+  const { data, error } = await adminClient
+    .from("sedes")
+    .select("id, nombre, marca_id, marcas(nombre)")
+    .eq("marca_id", marcaId)
+    .eq("visible_selector_general", true)
+    .eq("activo", true)
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapearSedes([data])[0] ?? null;
 }
 
 export type SedeFisica = { id: string; nombre: string };
