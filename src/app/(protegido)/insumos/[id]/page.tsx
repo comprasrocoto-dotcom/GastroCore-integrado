@@ -7,6 +7,7 @@ import {
   listarHistorialPrecios,
   listarUsosDeInsumo,
 } from "@/lib/data/insumos";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import InsumoForm from "../InsumoForm";
 import { actualizarInsumo } from "../actions";
 
@@ -108,7 +109,7 @@ export default async function EditarInsumoPage({
                 <tbody>
                   {historial.map((h) => (
                     <tr key={h.id}>
-                      <td>{new Date(h.fecha).toLocaleDateString("es-CO")}</td>
+                      <td>{new Date(h.fecha).toLocaleDateString("es-CO", { timeZone: ZONA_HORARIA_COLOMBIA })}</td>
                       <td className="text-right fin-value">{h.coste_anterior ?? "—"}</td>
                       <td className="text-right fin-value">{h.coste}</td>
                       <td>{h.motivo ?? "—"}</td>
