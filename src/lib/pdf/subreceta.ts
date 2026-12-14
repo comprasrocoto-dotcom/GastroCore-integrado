@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type RGB, type PDFFont, type PDFPage } from "pdf-lib";
+import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 
 type IngredienteLinea = {
   tipo_item: "insumo" | "subreceta";
@@ -72,7 +73,12 @@ export async function generarPdfSubreceta(datos: {
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  const fecha = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+  const fecha = new Date().toLocaleDateString("es-CO", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: ZONA_HORARIA_COLOMBIA,
+  });
   const paginas: PDFPage[] = [];
 
   let page = pdf.addPage([ANCHO, ALTO]);
