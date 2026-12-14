@@ -118,9 +118,16 @@ async function listarSubrecetasDeSede(
  * criterio que ya usa `getSedesFisicasOcultas` en lib/data/sedes.ts para
  * distinguir la sede "de verdad" (Recetas/Insumos/Costeo) de las sedes
  * físicas de producción (Laureles, Provenza, Amsterdam, Ciudad del Río,
- * etc.) que solo registran Fabricaciones. `sedes_lectura` ya deja leer
- * cualquier sede de la propia marca, así que no hace falta el cliente de
- * service_role para este paso.
+ * etc.) que solo registran Fabricaciones.
+ *
+ * La sede propia (`sedeId`) se lee con el cliente normal: `sede_visible()`
+ * ya la deja ver porque está en `usuario_sedes` del usuario. Pero la sede
+ * catálogo de al lado NO — `sedes_lectura` solo amplía a "toda la marca"
+ * cuando `usuarios.marca_id` está cargado, y para las cuentas que llegan
+ * acá (asignadas por `usuario_sedes`, ej. "Malanga", Carlos Mario Salazar,
+ * Cesar Augusto, Patricia, "Recetario Bar") esa columna queda en null —
+ * así que sin el cliente de service_role esta consulta siempre daría
+ * vacío y el Recetario prestado nunca llegaría a mostrarse (14/12).
  */
 async function obtenerSedeCatalogo(
   supabase: ClienteSupabase,
@@ -129,7 +136,14 @@ async function obtenerSedeCatalogo(
   const { data: propia } = await supabase.from("sedes").select("marca_id").eq("id", sedeId).maybeSingle();
   if (!propia) return null;
 
-  const { data: catalogo } = await supabase
+  let adminClient;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    return null;
+  }
+
+  const { data: catalogo } = await adminClient
     .from("sedes")
     .select("id, nombre")
     .eq("marca_id", propia.marca_id as string)
