@@ -8,6 +8,49 @@ import { obtenerSedeCatalogoDeMarca } from "./sedes";
 type ClienteSupabase = ReturnType<typeof createClient>;
 
 /**
+ * Completa, con el cliente de service_role, el nombre de subrecetas y
+ * usuarios que un `select` con RLS no pudo traer (14/12, reporte de
+ * Mariluz: "en las sedes no sale el nombre de la receta"). El historial de
+ * Fabricaciones de una sede física trae filas que SÍ son de esa sede (eso
+ * ya lo filtra bien la RLS), pero el nombre de la subreceta usada (que
+ * vive en la sede catálogo) o el del responsable (que puede ser de otra
+ * sede física de la misma marca) quedan en null si la sesión del usuario
+ * no puede ver esa fila puntual — mismo motivo que ya resolvimos para el
+ * Recetario y el buscador de subrecetas. Solo trae el nombre (nunca
+ * costos ni otros campos), así que no expone nada más de lo que ya se
+ * mostraba en la tarjeta de Mariluz (admin de marca).
+ */
+async function resolverNombresConAdmin(
+  subrecetaIds: string[],
+  usuarioIds: string[]
+): Promise<{ subrecetas: Map<string, string>; usuarios: Map<string, string> }> {
+  const subrecetas = new Map<string, string>();
+  const usuarios = new Map<string, string>();
+  if (subrecetaIds.length === 0 && usuarioIds.length === 0) return { subrecetas, usuarios };
+
+  let adminClient;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    return { subrecetas, usuarios };
+  }
+
+  const [{ data: subs }, { data: users }] = await Promise.all([
+    subrecetaIds.length > 0
+      ? adminClient.from("subrecetas").select("id, nombre").in("id", subrecetaIds)
+      : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
+    usuarioIds.length > 0
+      ? adminClient.from("usuarios").select("id, nombre").in("id", usuarioIds)
+      : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
+  ]);
+
+  for (const s of subs ?? []) subrecetas.set(s.id as string, s.nombre as string);
+  for (const u of users ?? []) usuarios.set(u.id as string, u.nombre as string);
+
+  return { subrecetas, usuarios };
+}
+
+/**
  * Datos del módulo "Fabricaciones" (07/12) — reemplaza al "Registro de
  * Recetas" que corría aparte en Apps Script/Google Sheets. Es un registro
  * histórico de cada vez que se preparó (fabricó) una subreceta: quién,
@@ -271,7 +314,7 @@ export async function listarFabricaciones(
   let query = supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
+      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
     )
     .in("sede_id", sedeIds)
     .order("fecha", { ascending: false })
@@ -282,6 +325,14 @@ export async function listarFabricaciones(
 
   const { data, error } = await query;
   if (error || !data) return [];
+
+  const faltanSubreceta = new Set<string>();
+  const faltanUsuario = new Set<string>();
+  for (const fila of data) {
+    if (!fila.subrecetas && fila.subreceta_id) faltanSubreceta.add(fila.subreceta_id as string);
+    if (!fila.usuarios && fila.usuario_id) faltanUsuario.add(fila.usuario_id as string);
+  }
+  const nombres = await resolverNombresConAdmin(Array.from(faltanSubreceta), Array.from(faltanUsuario));
 
   const qSubreceta = filtros?.subreceta?.trim().toLowerCase();
   const qResponsable = filtros?.responsable?.trim().toLowerCase();
@@ -294,10 +345,11 @@ export async function listarFabricaciones(
       return {
         id: fila.id as string,
         fecha: fila.fecha as string,
-        subreceta_nombre: subreceta?.nombre ?? "—",
+        subreceta_nombre:
+          subreceta?.nombre ?? nombres.subrecetas.get(fila.subreceta_id as string) ?? "—",
         cantidad_preparada: Number(fila.cantidad_preparada),
         unidad_codigo: fila.unidad_codigo as string | null,
-        responsable_nombre: usuario?.nombre ?? "—",
+        responsable_nombre: usuario?.nombre ?? nombres.usuarios.get(fila.usuario_id as string) ?? "—",
         tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
         sede_nombre: sede?.nombre ?? "—",
         marca_nombre: sede?.marcas?.nombre ?? "—",
@@ -322,13 +374,21 @@ export async function listarFabricacionesPorSubreceta(
   const { data, error } = await supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
+      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
     )
     .eq("subreceta_id", subrecetaId)
     .order("fecha", { ascending: false })
     .limit(limite);
 
   if (error || !data) return [];
+
+  const faltanSubreceta = new Set<string>();
+  const faltanUsuario = new Set<string>();
+  for (const fila of data) {
+    if (!fila.subrecetas && fila.subreceta_id) faltanSubreceta.add(fila.subreceta_id as string);
+    if (!fila.usuarios && fila.usuario_id) faltanUsuario.add(fila.usuario_id as string);
+  }
+  const nombres = await resolverNombresConAdmin(Array.from(faltanSubreceta), Array.from(faltanUsuario));
 
   return data.map((fila) => {
     const subreceta = fila.subrecetas as unknown as { nombre: string } | null;
@@ -337,10 +397,10 @@ export async function listarFabricacionesPorSubreceta(
     return {
       id: fila.id as string,
       fecha: fila.fecha as string,
-      subreceta_nombre: subreceta?.nombre ?? "—",
+      subreceta_nombre: subreceta?.nombre ?? nombres.subrecetas.get(fila.subreceta_id as string) ?? "—",
       cantidad_preparada: Number(fila.cantidad_preparada),
       unidad_codigo: fila.unidad_codigo as string | null,
-      responsable_nombre: usuario?.nombre ?? "—",
+      responsable_nombre: usuario?.nombre ?? nombres.usuarios.get(fila.usuario_id as string) ?? "—",
       tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
       sede_nombre: sede?.nombre ?? "—",
       marca_nombre: sede?.marcas?.nombre ?? "—",
@@ -522,16 +582,30 @@ async function obtenerFilasCrudasEstadistica(sedeIds: string[]): Promise<FilaCru
 
   if (error || !data) return [];
 
+  type FabConJoins = {
+    id: string;
+    fecha: string;
+    subreceta_id: string | null;
+    usuario_id: string | null;
+    subrecetas: { nombre: string } | null;
+    usuarios: { nombre: string } | null;
+  };
+
+  // Mismo caso que en `listarFabricaciones` (14/12): para un empleado de
+  // una sede física, el nombre de la subreceta o del responsable puede
+  // venir null por RLS aunque la fabricación en sí sea bien visible.
+  const faltanSubreceta = new Set<string>();
+  const faltanUsuario = new Set<string>();
+  for (const fila of data) {
+    const fab = fila.fabricaciones as unknown as FabConJoins;
+    if (fab?.subreceta_id && !fab.subrecetas) faltanSubreceta.add(fab.subreceta_id);
+    if (fab?.usuario_id && !fab.usuarios) faltanUsuario.add(fab.usuario_id);
+  }
+  const nombres = await resolverNombresConAdmin(Array.from(faltanSubreceta), Array.from(faltanUsuario));
+
   const filas: FilaCrudaEstadistica[] = [];
   for (const fila of data) {
-    const fab = fila.fabricaciones as unknown as {
-      id: string;
-      fecha: string;
-      subreceta_id: string | null;
-      usuario_id: string | null;
-      subrecetas: { nombre: string } | null;
-      usuarios: { nombre: string } | null;
-    };
+    const fab = fila.fabricaciones as unknown as FabConJoins;
     if (!fab?.subreceta_id || !fab.usuario_id) continue;
 
     const insumo = fila.insumos as unknown as { coste: number } | null;
@@ -545,9 +619,9 @@ async function obtenerFilasCrudasEstadistica(sedeIds: string[]): Promise<FilaCru
       fabricacionId: fab.id,
       fecha: fab.fecha,
       subrecetaId: fab.subreceta_id,
-      subrecetaNombre: fab.subrecetas?.nombre ?? "—",
+      subrecetaNombre: fab.subrecetas?.nombre ?? nombres.subrecetas.get(fab.subreceta_id) ?? "—",
       usuarioId: fab.usuario_id,
-      usuarioNombre: fab.usuarios?.nombre ?? "—",
+      usuarioNombre: fab.usuarios?.nombre ?? nombres.usuarios.get(fab.usuario_id) ?? "—",
       nombreItem: fila.nombre_item as string,
       unidadCodigo: fila.unidad_codigo as string | null,
       cantidadTeorica: Number(fila.cantidad_teorica),
@@ -850,7 +924,7 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
   const { data, error } = await supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, sede_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, numero_erp, sedes(nombre, marca_id), subrecetas(nombre), usuarios(nombre)"
+      "id, fecha, sede_id, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, rendimiento_teorico, observacion, numero_erp, sedes(nombre, marca_id), subrecetas(nombre), usuarios(nombre)"
     )
     .eq("id", id)
     .single();
@@ -867,17 +941,22 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
   const subreceta = data.subrecetas as unknown as { nombre: string } | null;
   const usuario = data.usuarios as unknown as { nombre: string } | null;
 
+  const nombres = await resolverNombresConAdmin(
+    !subreceta && data.subreceta_id ? [data.subreceta_id as string] : [],
+    !usuario && data.usuario_id ? [data.usuario_id as string] : []
+  );
+
   return {
     id: data.id as string,
     fecha: data.fecha as string,
     sede_id: data.sede_id as string,
     sede_nombre: sede?.nombre ?? null,
     marca_id: sede?.marca_id ?? null,
-    subreceta_nombre: subreceta?.nombre ?? "—",
+    subreceta_nombre: subreceta?.nombre ?? nombres.subrecetas.get(data.subreceta_id as string) ?? "—",
     cantidad_preparada: Number(data.cantidad_preparada),
     unidad_codigo: data.unidad_codigo as string | null,
     rendimiento_teorico: data.rendimiento_teorico === null ? null : Number(data.rendimiento_teorico),
-    responsable_nombre: usuario?.nombre ?? "—",
+    responsable_nombre: usuario?.nombre ?? nombres.usuarios.get(data.usuario_id as string) ?? "—",
     observacion: data.observacion as string | null,
     numero_erp: data.numero_erp as string | null,
     ingredientes: (ingredientes ?? []).map((i) => ({
