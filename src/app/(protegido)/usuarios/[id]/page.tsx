@@ -5,12 +5,14 @@ import { listarMarcasConSedes } from "@/lib/data/marcas";
 import { listarRoles } from "@/lib/data/roles";
 import { obtenerUsuarioParaEditar } from "../actions";
 import EditarUsuarioForm from "../EditarUsuarioForm";
+import CambiarPasswordForm from "../CambiarPasswordForm";
 
 /**
  * Editar un usuario que ya existe (rol, sedes, módulos permitidos, área)
  * — reservada al Admin multi-marca, igual que el resto de "Usuarios". No
- * se puede cambiar nombre, correo ni contraseña desde acá, ver
- * `EditarUsuarioForm`.
+ * se puede cambiar nombre ni correo desde acá, ver `EditarUsuarioForm`.
+ * La contraseña sí (12/12, a pedido de Mariluz), en su propio formulario
+ * aparte — ver `CambiarPasswordForm`.
  */
 export default async function EditarUsuarioPage({
   params,
@@ -49,6 +51,7 @@ export default async function EditarUsuarioPage({
       </div>
 
       <EditarUsuarioForm usuario={usuarioEditar} marcas={marcas} roles={roles} />
+      <CambiarPasswordForm usuarioId={usuarioEditar.id} />
     </div>
   );
 }
