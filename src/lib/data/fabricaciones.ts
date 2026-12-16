@@ -985,3 +985,241 @@ export async function obtenerFabricacion(id: string): Promise<DetalleFabricacion
     })),
   };
 }
+
+/**
+ * Margen de tolerancia para la estadística de RENDIMIENTO (16/12, a pedido
+ * de Mariluz, a partir de un ejemplo que mandó de "SUB. PASTA ROCOTO"): ver
+ * si lo que de verdad se preparó (`cantidad_preparada`) rinde más o menos
+ * que lo que la receta promete (`rendimiento_teorico`) — distinto del
+ * desvío de INGREDIENTES de arriba (`MARGEN_TOLERANCIA_PCT`), que es otra
+ * cosa y usa otro margen. Acá la lógica, confirmada con Mariluz, es de UNA
+ * SOLA dirección: VERDE si rindió igual o más que el teórico (con este
+ * margen de colchón hacia abajo), ROJO (alerta) solo si cayó más de este
+ * margen por DEBAJO del teórico. Rendir de más, por mucho que sea, nunca
+ * se marca en rojo con este criterio — ver el comentario de
+ * `listarRendimientoPorReceta` sobre un hallazgo relacionado con esto.
+ */
+export const MARGEN_RENDIMIENTO_PCT = 5;
+
+export type FabricacionConRendimiento = {
+  fabricacion_id: string;
+  fecha: string;
+  cantidad_preparada: number;
+  rendimiento_teorico: number;
+  unidad_codigo: string | null;
+  desviacion_pct: number;
+  en_alerta: boolean;
+};
+
+export type EstadisticaRendimiento = {
+  id: string;
+  nombre: string;
+  veces: number;
+  /** "cocineros distintos" en la vista por receta, "recetas distintas" en la vista por responsable. */
+  otrosDistintos: number;
+  desviacion_pct: number;
+  enAlerta: boolean;
+  fabricaciones: FabricacionConRendimiento[];
+};
+
+type FilaCrudaRendimiento = {
+  fabricacionId: string;
+  fecha: string;
+  subrecetaId: string;
+  subrecetaNombre: string;
+  usuarioId: string;
+  usuarioNombre: string;
+  cantidadPreparada: number;
+  rendimientoTeorico: number;
+  unidadCodigo: string | null;
+};
+
+/**
+ * Trae, de la tabla `fabricaciones` directamente (no de
+ * `fabricaciones_ingredientes`, que es la base de las estadísticas de
+ * consumo de arriba), cada fabricación de la sede con su `cantidad_
+ * preparada` y `rendimiento_teorico` — es la base compartida de
+ * `listarRendimientoPorReceta` y `listarRendimientoPorResponsable`.
+ * `desde`/`hasta` (16/12, a pedido de Mariluz) filtran por `fecha`, en
+ * formato ISO (acepta fecha sola, ej. "2026-12-01", o con hora); se dejan
+ * opcionales para no romper nada si en el futuro se llama sin rango.
+ */
+async function obtenerFilasCrudasRendimiento(
+  sedeIds: string[],
+  desde?: string,
+  hasta?: string
+): Promise<FilaCrudaRendimiento[]> {
+  const supabase = createClient();
+  let consulta = supabase
+    .from("fabricaciones")
+    .select(
+      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, rendimiento_teorico, unidad_codigo, subrecetas(nombre), usuarios(nombre)"
+    )
+    .in("sede_id", sedeIds)
+    .not("rendimiento_teorico", "is", null)
+    .gt("rendimiento_teorico", 0);
+
+  if (desde) consulta = consulta.gte("fecha", desde);
+  if (hasta) consulta = consulta.lte("fecha", hasta);
+
+  const { data, error } = await consulta;
+  if (error || !data) return [];
+
+  type FabConJoins = {
+    id: string;
+    fecha: string;
+    subreceta_id: string | null;
+    usuario_id: string | null;
+    cantidad_preparada: number;
+    rendimiento_teorico: number;
+    unidad_codigo: string | null;
+    subrecetas: { nombre: string } | null;
+    usuarios: { nombre: string } | null;
+  };
+
+  // Mismo caso de RLS que `obtenerFilasCrudasEstadistica` (14/12): el
+  // nombre de la subreceta o del responsable puede venir null aunque la
+  // fabricación en sí sea visible.
+  const faltanSubreceta = new Set<string>();
+  const faltanUsuario = new Set<string>();
+  for (const fila of data as unknown as FabConJoins[]) {
+    if (fila.subreceta_id && !fila.subrecetas) faltanSubreceta.add(fila.subreceta_id);
+    if (fila.usuario_id && !fila.usuarios) faltanUsuario.add(fila.usuario_id);
+  }
+  const nombres = await resolverNombresConAdmin(Array.from(faltanSubreceta), Array.from(faltanUsuario));
+
+  const filas: FilaCrudaRendimiento[] = [];
+  for (const fila of data as unknown as FabConJoins[]) {
+    if (!fila.subreceta_id || !fila.usuario_id) continue;
+    filas.push({
+      fabricacionId: fila.id,
+      fecha: fila.fecha,
+      subrecetaId: fila.subreceta_id,
+      subrecetaNombre: fila.subrecetas?.nombre ?? nombres.subrecetas.get(fila.subreceta_id) ?? "—",
+      usuarioId: fila.usuario_id,
+      usuarioNombre: fila.usuarios?.nombre ?? nombres.usuarios.get(fila.usuario_id) ?? "—",
+      cantidadPreparada: Number(fila.cantidad_preparada),
+      rendimientoTeorico: Number(fila.rendimiento_teorico),
+      unidadCodigo: fila.unidad_codigo,
+    });
+  }
+  return filas;
+}
+
+function construirRendimiento(
+  filas: FilaCrudaRendimiento[],
+  margenPct: number
+): FabricacionConRendimiento[] {
+  return filas
+    .map((f) => {
+      const desviacionPct = ((f.cantidadPreparada - f.rendimientoTeorico) / f.rendimientoTeorico) * 100;
+      return {
+        fabricacion_id: f.fabricacionId,
+        fecha: f.fecha,
+        cantidad_preparada: f.cantidadPreparada,
+        rendimiento_teorico: f.rendimientoTeorico,
+        unidad_codigo: f.unidadCodigo,
+        desviacion_pct: desviacionPct,
+        en_alerta: desviacionPct < -margenPct,
+      };
+    })
+    .sort((a, b) => a.desviacion_pct - b.desviacion_pct);
+}
+
+function promedioRendimiento(fabs: FabricacionConRendimiento[]): number {
+  if (fabs.length === 0) return 0;
+  return fabs.reduce((acc, f) => acc + f.desviacion_pct, 0) / fabs.length;
+}
+
+/**
+ * Estadística de RENDIMIENTO por receta (16/12, a pedido de Mariluz — ver
+ * el comentario de `MARGEN_RENDIMIENTO_PCT`). HALLAZGO a tener en cuenta,
+ * reportado junto con esta función: con los datos de hoy, casi todas las
+ * fabricaciones cargadas por el robot de rocoto-malanga rinden MUY por
+ * encima del teórico (de +40% a +650%), lo que con este criterio de una
+ * sola dirección sale todo en verde — vale la pena que Mariluz revise
+ * aparte, con calma, si ese sobre-rendimiento tan grande es normal o es un
+ * dato mal cargado; esta estadística no lo decide por ella, solo lo
+ * muestra tal cual está guardado.
+ */
+export async function listarRendimientoPorReceta(
+  sedeIds: string[],
+  margenPct = MARGEN_RENDIMIENTO_PCT,
+  desde?: string,
+  hasta?: string
+): Promise<EstadisticaRendimiento[]> {
+  const filas = await obtenerFilasCrudasRendimiento(sedeIds, desde, hasta);
+  const porSubreceta = new Map<
+    string,
+    { nombre: string; filas: FilaCrudaRendimiento[]; responsables: Set<string> }
+  >();
+  for (const fila of filas) {
+    if (!porSubreceta.has(fila.subrecetaId)) {
+      porSubreceta.set(fila.subrecetaId, { nombre: fila.subrecetaNombre, filas: [], responsables: new Set() });
+    }
+    const grupo = porSubreceta.get(fila.subrecetaId)!;
+    grupo.filas.push(fila);
+    grupo.responsables.add(fila.usuarioId);
+  }
+
+  const resultado: EstadisticaRendimiento[] = [];
+  for (const [subrecetaId, grupo] of porSubreceta) {
+    const fabs = construirRendimiento(grupo.filas, margenPct);
+    const desviacionPromedio = promedioRendimiento(fabs);
+    resultado.push({
+      id: subrecetaId,
+      nombre: grupo.nombre,
+      veces: fabs.length,
+      otrosDistintos: grupo.responsables.size,
+      desviacion_pct: desviacionPromedio,
+      enAlerta: desviacionPromedio < -margenPct,
+      fabricaciones: fabs,
+    });
+  }
+
+  resultado.sort((a, b) => a.desviacion_pct - b.desviacion_pct || a.nombre.localeCompare(b.nombre));
+  return resultado;
+}
+
+/**
+ * Igual que `listarRendimientoPorReceta`, pero agrupado por responsable
+ * (16/12, a pedido de Mariluz, para poder evaluar también por persona).
+ */
+export async function listarRendimientoPorResponsable(
+  sedeIds: string[],
+  margenPct = MARGEN_RENDIMIENTO_PCT,
+  desde?: string,
+  hasta?: string
+): Promise<EstadisticaRendimiento[]> {
+  const filas = await obtenerFilasCrudasRendimiento(sedeIds, desde, hasta);
+  const porResponsable = new Map<
+    string,
+    { nombre: string; filas: FilaCrudaRendimiento[]; recetas: Set<string> }
+  >();
+  for (const fila of filas) {
+    if (!porResponsable.has(fila.usuarioId)) {
+      porResponsable.set(fila.usuarioId, { nombre: fila.usuarioNombre, filas: [], recetas: new Set() });
+    }
+    const grupo = porResponsable.get(fila.usuarioId)!;
+    grupo.filas.push(fila);
+    grupo.recetas.add(fila.subrecetaId);
+  }
+
+  const resultado: EstadisticaRendimiento[] = [];
+  for (const [usuarioId, grupo] of porResponsable) {
+    const fabs = construirRendimiento(grupo.filas, margenPct);
+    const desviacionPromedio = promedioRendimiento(fabs);
+    resultado.push({
+      id: usuarioId,
+      nombre: grupo.nombre,
+      veces: fabs.length,
+      otrosDistintos: grupo.recetas.size,
+      desviacion_pct: desviacionPromedio,
+      enAlerta: desviacionPromedio < -margenPct,
+      fabricaciones: fabs,
+    });
+  }
+
+  resultado.sort((a, b) => a.desviacion_pct - b.desviacion_pct || a.nombre.localeCompare(b.nombre));
+  return resultado;
+}
