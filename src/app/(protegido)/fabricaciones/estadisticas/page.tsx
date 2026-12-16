@@ -10,8 +10,12 @@ import {
   listarEstadisticaConsumo,
   listarEstadisticaPorResponsable,
   listarTendenciaSemanal,
+  listarRendimientoPorReceta,
+  listarRendimientoPorResponsable,
   MARGEN_TOLERANCIA_PCT,
+  MARGEN_RENDIMIENTO_PCT,
   type EstadisticaIngrediente,
+  type EstadisticaRendimiento,
 } from "@/lib/data/fabricaciones";
 
 const MARGEN_PCT = MARGEN_TOLERANCIA_PCT;
@@ -281,6 +285,120 @@ function TendenciaSemanal({ puntos }: { puntos: Awaited<ReturnType<typeof listar
   );
 }
 
+type FilaRendimientoVista = {
+  id: string;
+  nombre: string;
+  metaLinea: string;
+  desviacion_pct: number;
+  enAlerta: boolean;
+  fabricaciones: EstadisticaRendimiento["fabricaciones"];
+};
+
+function chipRendimiento(enAlerta: boolean, pct: number) {
+  return <span className={enAlerta ? "fab-chip-alerta-fuerte" : "fab-chip-bien"}>{conSigno(pct)}</span>;
+}
+
+const formatoFechaCorta = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric" });
+};
+
+function TablaFabricacionesRendimiento({
+  fabricaciones,
+}: {
+  fabricaciones: EstadisticaRendimiento["fabricaciones"];
+}) {
+  return (
+    <details className="border-t" style={{ borderColor: "var(--line)" }}>
+      <summary
+        className="cursor-pointer select-none px-4 py-2 text-xs font-semibold"
+        style={{ color: "var(--muted)" }}
+      >
+        Ver detalle por fabricación ({fabricaciones.length})
+      </summary>
+      <div className="erp-scroll">
+        <table className="erp-table fab-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th className="text-right">Cantidad preparada</th>
+              <th className="text-right">Rendimiento teórico</th>
+              <th className="text-right">Rendimiento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fabricaciones.map((f) => (
+              <tr key={f.fabricacion_id}>
+                <td style={{ color: "var(--muted)" }}>{formatoFechaCorta(f.fecha)}</td>
+                <td className="whitespace-nowrap text-right fin-value">
+                  {numero(f.cantidad_preparada)} {f.unidad_codigo ?? ""}
+                </td>
+                <td className="whitespace-nowrap text-right font-mono text-xs text-slate-600">
+                  {numero(f.rendimiento_teorico)} {f.unidad_codigo ?? ""}
+                </td>
+                <td className="text-right">{chipRendimiento(f.en_alerta, f.desviacion_pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function SeccionRendimientoSinAlerta({ titulo, items }: { titulo: string; items: FilaRendimientoVista[] }) {
+  if (items.length === 0) return null;
+  return (
+    <details className="card overflow-hidden">
+      <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold" style={{ color: "var(--muted)" }}>
+        {titulo} ({items.length})
+      </summary>
+      <div className="flex flex-col" style={{ borderTop: "1px solid var(--line)" }}>
+        {items.map((s) => (
+          <section key={s.id} className="border-b" style={{ borderColor: "var(--line)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">{s.nombre}</p>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  {s.metaLinea}
+                </p>
+              </div>
+              {chipRendimiento(s.enAlerta, s.desviacion_pct)}
+            </div>
+            <TablaFabricacionesRendimiento fabricaciones={s.fabricaciones} />
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function ListaRendimiento({ items }: { items: FilaRendimientoVista[] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {items.map((s) => (
+        <section key={s.id} className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold">{s.nombre}</p>
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                {s.metaLinea}
+              </p>
+            </div>
+            {chipRendimiento(s.enAlerta, s.desviacion_pct)}
+          </div>
+          <TablaFabricacionesRendimiento fabricaciones={s.fabricaciones} />
+        </section>
+      ))}
+      {items.length === 0 && (
+        <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
+          No hay fabricaciones con rendimiento teórico registrado en este rango.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * "Estadísticas" de Fabricaciones (07/12, a pedido de Mariluz; rediseñada
  * el 08/12 para parecerse al "Diagnóstico de Recetas" del sistema viejo de
@@ -301,7 +419,15 @@ function TendenciaSemanal({ puntos }: { puntos: Awaited<ReturnType<typeof listar
 export default async function EstadisticasFabricacionesPage({
   searchParams,
 }: {
-  searchParams: { sede?: string; q?: string; vista?: string; todas?: string };
+  searchParams: {
+    sede?: string;
+    q?: string;
+    vista?: string;
+    todas?: string;
+    vistaRend?: string;
+    desdeRend?: string;
+    hastaRend?: string;
+  };
 }) {
   const usuario = await getUsuarioActual();
   if (!usuario) return null;
@@ -330,10 +456,20 @@ export default async function EstadisticasFabricacionesPage({
     ? await getSedeIdsParaConsultarTodasLasMarcas(sedesVisibles)
     : await getSedeIdsParaConsultar(sedeActiva);
 
-  const [porReceta, porResponsable, tendencia] = await Promise.all([
+  // (16/12, a pedido de Mariluz) Rango de fechas para la estadística de
+  // Rendimiento — se manda tal cual viene en la URL; `hastaRend` se le
+  // suma el final del día para no dejar afuera las fabricaciones de esa
+  // misma fecha (la columna es timestamptz).
+  const desdeRendConsulta = searchParams.desdeRend ? `${searchParams.desdeRend}T00:00:00` : undefined;
+  const hastaRendConsulta = searchParams.hastaRend ? `${searchParams.hastaRend}T23:59:59` : undefined;
+  const vistaRend = searchParams.vistaRend === "responsable" ? "responsable" : "receta";
+
+  const [porReceta, porResponsable, tendencia, rendimientoPorReceta, rendimientoPorResponsable] = await Promise.all([
     listarEstadisticaConsumo(sedeIds, MARGEN_PCT),
     listarEstadisticaPorResponsable(sedeIds, MARGEN_PCT),
     listarTendenciaSemanal(sedeIds),
+    listarRendimientoPorReceta(sedeIds, MARGEN_RENDIMIENTO_PCT, desdeRendConsulta, hastaRendConsulta),
+    listarRendimientoPorResponsable(sedeIds, MARGEN_RENDIMIENTO_PCT, desdeRendConsulta, hastaRendConsulta),
   ]);
 
   const sujetosReceta: SujetoEstadistica[] = porReceta.map((s) => ({
@@ -354,6 +490,47 @@ export default async function EstadisticasFabricacionesPage({
     ingredientes: s.ingredientes,
     tieneAlerta: s.tieneAlerta,
   }));
+
+  // (16/12, a pedido de Mariluz) Estadística de Rendimiento: cantidad
+  // preparada vs. rendimiento teórico, por receta o por responsable.
+  const itemsRendReceta: FilaRendimientoVista[] = rendimientoPorReceta.map((s) => ({
+    id: s.id,
+    nombre: s.nombre,
+    metaLinea: `${s.otrosDistintos} ${s.otrosDistintos === 1 ? "cocinero" : "cocineros"} · ${s.veces} ${s.veces === 1 ? "fabricación" : "fabricaciones"}`,
+    desviacion_pct: s.desviacion_pct,
+    enAlerta: s.enAlerta,
+    fabricaciones: s.fabricaciones,
+  }));
+  const itemsRendResponsable: FilaRendimientoVista[] = rendimientoPorResponsable.map((s) => ({
+    id: s.id,
+    nombre: s.nombre,
+    metaLinea: `${s.veces} ${s.veces === 1 ? "fabricación" : "fabricaciones"} · ${s.otrosDistintos} ${s.otrosDistintos === 1 ? "receta distinta" : "recetas distintas"}`,
+    desviacion_pct: s.desviacion_pct,
+    enAlerta: s.enAlerta,
+    fabricaciones: s.fabricaciones,
+  }));
+  const itemsRend = vistaRend === "responsable" ? itemsRendResponsable : itemsRendReceta;
+  const rendBien = itemsRend.filter((s) => !s.enAlerta);
+  const rendAlerta = itemsRend.filter((s) => s.enAlerta);
+  const totalFabsRend = itemsRend.reduce((acc, s) => acc + s.fabricaciones.length, 0);
+  const promedioRendGeneral =
+    itemsRend.length === 0 ? 0 : itemsRend.reduce((acc, s) => acc + s.desviacion_pct, 0) / itemsRend.length;
+
+  const hrefVistaRend = (v: "receta" | "responsable") => {
+    const params = new URLSearchParams({ sede: sedeActiva.id, vista, vistaRend: v });
+    if (verTodas) params.set("todas", "1");
+    if (searchParams.q) params.set("q", searchParams.q);
+    if (searchParams.desdeRend) params.set("desdeRend", searchParams.desdeRend);
+    if (searchParams.hastaRend) params.set("hastaRend", searchParams.hastaRend);
+    return `/fabricaciones/estadisticas?${params.toString()}`;
+  };
+
+  const hrefVistaRendSinFechas = (() => {
+    const params = new URLSearchParams({ sede: sedeActiva.id, vista, vistaRend });
+    if (verTodas) params.set("todas", "1");
+    if (searchParams.q) params.set("q", searchParams.q);
+    return `/fabricaciones/estadisticas?${params.toString()}`;
+  })();
 
   const todos = vista === "responsable" ? sujetosResponsable : sujetosReceta;
   const alertadas = todos.filter((s) => s.tieneAlerta);
@@ -513,6 +690,109 @@ export default async function EstadisticasFabricacionesPage({
           <SeccionSinAlerta
             titulo={vista === "receta" ? "Ver el resto de las recetas, dentro del margen" : "Ver el resto de las personas, dentro del margen"}
             items={sinAlerta}
+          />
+        </>
+      )}
+
+      <hr style={{ borderColor: "var(--line)" }} />
+
+      <div>
+        <h2 className="text-lg font-semibold">Rendimiento: cantidad preparada vs. teórico</h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Compara, por cada fabricación, cuánto se preparó de verdad contra lo que la receta dice
+          que debería rendir. En <span className="fab-chip-bien">verde</span> cuando rindió igual o
+          más de lo esperado; en <span className="fab-chip-alerta-fuerte">rojo</span> cuando rindió
+          más de {MARGEN_RENDIMIENTO_PCT}% por debajo de lo esperado.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Fabricaciones evaluadas
+          </p>
+          <p className="mt-2 text-3xl font-bold">{totalFabsRend}</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            {vistaRend === "receta" ? "Recetas en alerta (rojo)" : "Personas en alerta (rojo)"}
+          </p>
+          <p className="mt-2 text-3xl font-bold" style={{ color: rendAlerta.length > 0 ? "#B91C1C" : "var(--ink)" }}>
+            {rendAlerta.length} <span className="text-base font-normal" style={{ color: "var(--muted)" }}>de {itemsRend.length}</span>
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Rendimiento promedio
+          </p>
+          <p className="mt-2 text-3xl font-bold" style={{ color: promedioRendGeneral < -MARGEN_RENDIMIENTO_PCT ? "#B91C1C" : "#047857" }}>
+            {conSigno(promedioRendGeneral)}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          <Link href={hrefVistaRend("receta")} className={vistaRend === "receta" ? "fab-tab activo" : "fab-tab"}>
+            Por receta
+          </Link>
+          <Link href={hrefVistaRend("responsable")} className={vistaRend === "responsable" ? "fab-tab activo" : "fab-tab"}>
+            Por responsable
+          </Link>
+        </div>
+
+        <form method="get" className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="sede" value={sedeActiva.id} />
+          <input type="hidden" name="vista" value={vista} />
+          <input type="hidden" name="vistaRend" value={vistaRend} />
+          {verTodas && <input type="hidden" name="todas" value="1" />}
+          {searchParams.q && <input type="hidden" name="q" value={searchParams.q} />}
+          <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
+            Desde
+            <input
+              type="date"
+              name="desdeRend"
+              defaultValue={searchParams.desdeRend ?? ""}
+              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
+            Hasta
+            <input
+              type="date"
+              name="hastaRend"
+              defaultValue={searchParams.hastaRend ?? ""}
+              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+            />
+          </label>
+          <button type="submit" className="btn-secondary">Filtrar</button>
+          {(searchParams.desdeRend || searchParams.hastaRend) && (
+            <Link href={hrefVistaRendSinFechas} className="text-xs underline" style={{ color: "var(--muted)" }}>
+              Limpiar fechas
+            </Link>
+          )}
+        </form>
+      </div>
+
+      {itemsRend.length === 0 ? (
+        <p className="card p-6 text-center text-sm" style={{ color: "var(--muted)" }}>
+          Todavía no hay fabricaciones con rendimiento teórico registrado
+          {searchParams.desdeRend || searchParams.hastaRend ? " en ese rango de fechas" : ""}.
+        </p>
+      ) : (
+        <>
+          {rendAlerta.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <p className="text-sm font-semibold">
+                {vistaRend === "receta" ? "Recetas que rindieron de menos" : "Personas que rindieron de menos"}
+              </p>
+              <ListaRendimiento items={rendAlerta} />
+            </section>
+          )}
+
+          <SeccionRendimientoSinAlerta
+            titulo={vistaRend === "receta" ? "Ver el resto de las recetas, rindiendo bien" : "Ver el resto de las personas, rindiendo bien"}
+            items={rendBien}
           />
         </>
       )}
