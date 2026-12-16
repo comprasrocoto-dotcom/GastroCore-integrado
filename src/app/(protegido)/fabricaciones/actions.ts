@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUsuarioActual, puedeEliminarFabricaciones } from "@/lib/auth/usuario-actual";
+import { getUsuarioActual, puedeEliminarFabricaciones, tieneModulo } from "@/lib/auth/usuario-actual";
 import {
   crearFabricacionConIngredientes,
   eliminarFabricacion as eliminarFabricacionDB,
   type LineaFabricacion,
 } from "@/lib/data/fabricaciones";
+import { solicitarRobotsFabricacionAhora } from "@/lib/data/robots-fabricacion";
 
 export type EstadoFabricacion = { error: string | null };
 
@@ -121,4 +122,21 @@ export async function eliminarFabricacionAction(formData: FormData) {
     redirect("/fabricaciones");
   }
   redirect(`/fabricaciones?sede=${sedeId}${todas ? "&todas=1" : ""}`);
+}
+
+/**
+ * "Iniciar Fabricaciones" (16/12, a pedido de Mariluz): le avisa a los
+ * robots de Hiopos (vigilante.js, corriendo en las PCs) que revisen AHORA
+ * si hay fabricaciones pendientes, igual que el botón "Iniciar" de la
+ * página de Pedidos del Banco de Facturas. No registra nada acá mismo:
+ * solo deja la señal (tabla "robots") para que el robot la recoja en su
+ * próximo ciclo (máximo ~20 segundos después).
+ */
+export async function solicitarRobotFabricacionAction() {
+  const usuario = await getUsuarioActual();
+  if (!usuario || !tieneModulo(usuario, "fabricaciones")) {
+    throw new Error("No tenés permiso para esto.");
+  }
+  await solicitarRobotsFabricacionAhora();
+  revalidatePath("/fabricaciones");
 }
