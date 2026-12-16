@@ -1056,7 +1056,6 @@ nueva `usuario_sedes` más dos funciones de seguridad actualizadas
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`)
 en ningún momento.
 
-
 ## Permisos por pantalla y por área, y pantalla para editar usuarios (27/10)
 
 Mariluz pidió poder elegir, usuario por usuario, qué pantallas puede ver
@@ -2588,6 +2587,45 @@ cuenta gratis en resend.com y cargar ELLA MISMA su clave de API en Vercel
 (nunca se le pide ni se escribe esa clave acá). Mientras tanto, la tarea
 programada corre igual pero el envío del correo falla de forma controlada
 (sin romper nada).
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
+
+## Estadística nueva: Rendimiento (cantidad preparada vs. teórico) (16/12)
+
+Mariluz mandó de ejemplo una fabricación ("SUB. PASTA ROCOTO") donde la
+cantidad preparada real salía mucho más alta que el rendimiento teórico de
+la receta, y pidió una estadística clara para evaluar esto por sede,
+persona y receta, con semáforo simple: verde cuando se rinde igual o más
+de lo que la receta promete, rojo cuando se rinde por debajo.
+
+Se agregó, dentro de "Fabricaciones → Estadísticas", una sección nueva
+("Rendimiento: cantidad preparada vs. teórico"), separada de la estadística
+de consumo de ingredientes que ya existía (esa sigue igual, sin tocar).
+Compara, fabricación por fabricación, `cantidad_preparada` contra
+`rendimiento_teorico` (los dos ya vivían en la tabla `fabricaciones`, no
+hizo falta ninguna migración). Reglas confirmadas con Mariluz:
+
+- **Verde:** rindió igual o hasta 5% por debajo del teórico, o por encima
+  (sin límite).
+- **Rojo (alerta):** rindió más de 5% por debajo del teórico.
+- Se puede ver "Por receta" o "Por responsable", y filtrar por rango de
+  fechas (dentro de la sede ya seleccionada arriba).
+
+**Hallazgo para que Mariluz revise con calma:** con los datos de hoy, casi
+todas las fabricaciones cargadas por el robot de rocoto-malanga rinden MUY
+por encima del teórico (de +40% a +650%), así que con esta regla salen
+todas en verde. Puede ser normal (la receta no está actualizada, o se
+prepara más cantidad de la que dice el recetario a propósito), pero vale
+la pena confirmarlo — un sobre-rendimiento tan grande en todos los casos
+también podría ser un dato mal cargado en alguna parte. Esta estadística
+no lo decide por ella, solo lo muestra tal cual está guardado.
+
+**Archivos tocados:** `src/lib/data/fabricaciones.ts` (funciones
+`listarRendimientoPorReceta`/`listarRendimientoPorResponsable`),
+`src/app/globals.css` (chip verde `.fab-chip-bien`),
+`src/app/(protegido)/fabricaciones/estadisticas/page.tsx` (sección nueva y
+filtro de fechas).
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
