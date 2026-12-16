@@ -7,8 +7,13 @@ import {
   resolverSedeActiva,
 } from "@/lib/data/sedes";
 import { listarFabricaciones } from "@/lib/data/fabricaciones";
+import {
+  listarEstadoRobotsFabricacion,
+  contarFabricacionesPendientesHiopos,
+} from "@/lib/data/robots-fabricacion";
 import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
+import BotonIniciarRobot from "./BotonIniciarRobot";
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", {
@@ -16,6 +21,16 @@ const fecha = (iso: string) =>
     timeStyle: "short",
     timeZone: ZONA_HORARIA_COLOMBIA,
   });
+
+const haceCuanto = (iso: string | null) => {
+  if (!iso) return null;
+  const minutos = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutos < 1) return "hace un momento";
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  return fecha(iso);
+};
 
 /**
  * Historial de Fabricaciones (07/12) — reemplaza al "Registro de Recetas"
@@ -62,12 +77,16 @@ export default async function FabricacionesPage({
     : await getSedeIdsParaConsultar(sedeActiva);
   const mostrarColumnaSede = sedeIds.length > 1;
 
-  const fabricaciones = await listarFabricaciones(sedeIds, {
-    fechaDesde: searchParams.desde,
-    fechaHasta: searchParams.hasta,
-    subreceta: searchParams.subreceta,
-    responsable: searchParams.responsable,
-  });
+  const [fabricaciones, robotsFabricacion, pendientesHiopos] = await Promise.all([
+    listarFabricaciones(sedeIds, {
+      fechaDesde: searchParams.desde,
+      fechaHasta: searchParams.hasta,
+      subreceta: searchParams.subreceta,
+      responsable: searchParams.responsable,
+    }),
+    listarEstadoRobotsFabricacion(),
+    contarFabricacionesPendientesHiopos(sedeIds),
+  ]);
 
   const puedeEliminar = puedeEliminarFabricaciones(usuario);
   const paramsBase = new URLSearchParams();
@@ -85,6 +104,8 @@ export default async function FabricacionesPage({
   if (verTodas) paramsSedeYTodas.set("todas", "1");
   const hrefEstadisticas = `/fabricaciones/estadisticas?${paramsSedeYTodas.toString()}`;
   const hrefVer = (id: string) => `/fabricaciones/${id}?${paramsSedeYTodas.toString()}`;
+
+  const robotsActivos = robotsFabricacion.filter((r) => r.activo);
 
   return (
     <div className="flex flex-col gap-4">
@@ -130,6 +151,41 @@ export default async function FabricacionesPage({
             Mostrando
           </p>
           <p className="mt-2 text-3xl font-bold">{fabricaciones.length}</p>
+        </div>
+
+        {/* (16/12) Robot de Hiopos: mismo espíritu que el panel de la página de
+            Pedidos del Banco de Facturas — cuántas faltan por subir, cuándo
+            revisó el robot por última vez, y un botón para pedirle que revise
+            ya en vez de esperar su ciclo automático (hasta 3 min). */}
+        <div className="card p-4 sm:col-span-2">
+          <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Robot de Hiopos
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <p className="text-3xl font-bold">
+              {pendientesHiopos}
+              <span className="ml-2 text-xs font-normal" style={{ color: "var(--muted)" }}>
+                pendiente{pendientesHiopos === 1 ? "" : "s"} de subir a Hiopos
+              </span>
+            </p>
+          </div>
+          <div className="mt-2 flex flex-col gap-1">
+            {robotsActivos.length === 0 && (
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                Todavía no hay ningún robot activo para esta marca.
+              </p>
+            )}
+            {robotsActivos.map((r) => (
+              <p key={r.nombre} className="text-xs" style={{ color: "var(--muted)" }}>
+                {r.nombre.replace("fabricaciones-", "")}:{" "}
+                {r.ultimoLatidoEn ? `revisó por última vez ${haceCuanto(r.ultimoLatidoEn)}` : "todavía no se ha conectado"}
+                {r.solicitudEn && " · solicitud enviada, esperando que el robot la recoja"}
+              </p>
+            ))}
+          </div>
+          <div className="mt-3">
+            <BotonIniciarRobot />
+          </div>
         </div>
       </div>
 
