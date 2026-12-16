@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/resumen-fabricaciones",
+      "schedule": "0 12 * * *"
+    }
+  ]
+}
