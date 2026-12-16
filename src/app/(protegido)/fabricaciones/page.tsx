@@ -241,6 +241,7 @@ export default async function FabricacionesPage({
                 <th>Subreceta</th>
                 <th className="text-right">Cantidad preparada</th>
                 <th>Responsable</th>
+                <th>Documento Hiopos</th>
                 <th></th>
               </tr>
             </thead>
@@ -260,6 +261,17 @@ export default async function FabricacionesPage({
                     {f.cantidad_preparada} {f.unidad_codigo ?? ""}
                   </td>
                   <td style={{ color: "var(--muted)" }}>{f.responsable_nombre}</td>
+                  <td style={{ color: "var(--muted)" }}>
+                    {f.hiopos_documento ?? f.numero_erp ?? (
+                      <span className="text-xs">
+                        {f.estado_hiopos === "enviando"
+                          ? "enviando…"
+                          : f.estado_hiopos === "pendiente"
+                            ? "pendiente"
+                            : "—"}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right">
                     <div className="flex justify-end gap-2">
                       <Link href={hrefVer(f.id)} className="fab-btn-ver">
@@ -279,7 +291,7 @@ export default async function FabricacionesPage({
               ))}
               {fabricaciones.length === 0 && (
                 <tr>
-                  <td colSpan={mostrarColumnaSede ? 6 : 5} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={mostrarColumnaSede ? 7 : 6} className="px-4 py-6 text-center text-slate-400">
                     Todavía no hay fabricaciones registradas.
                   </td>
                 </tr>
