@@ -2436,3 +2436,26 @@ Mariluz confirmó: quiere los tres sin IA (gratis, como ya se decidió antes), e
 **Lo que falta para terminarlo** (pendiente de confirmación/acceso de Mariluz): editar los 3 archivos del robot en su computadora (`botfabricacion.js`, `botfabricacion_123WOK.js`, `botfabricacion_CDN.js`) para que llamen a estas funciones en vez de al Apps Script, y decidir si se reusa la llave que ya existía desde la prueba del 10/12 o se genera una nueva.
 
 Archivos tocados: ninguno en este repositorio (el cambio fue una función de base de datos). Pendiente: los 3 archivos del robot, fuera de este repositorio.
+
+## Fabricaciones: el robot ya quedó conectado y escribiendo en Hiopos (16/12)
+
+Siguiendo lo de arriba, se terminó de conectar el robot de Fabricaciones con Gastro Central.
+
+**Un hueco de seguridad que se corrigió antes de activar nada.** Al revisar cómo iban a convivir las tres variantes del robot (una por cada "empresa" de Hiopos: Rocoto+Malanga, 123 Wok, Casa de Nadie), se encontró que la tabla `robots` del 10/12 solo tenía pensado un robot genérico, sin dueño de sedes — cualquiera de los tres hubiera podido tomar cualquier fabricación pendiente, sin importar de qué marca fuera. Eso era exactamente el "choque de información" que Mariluz pidió evitar: el robot de 123 Wok, por ejemplo, podía terminar intentando registrar en Hiopos una fabricación de Malanga que ni siquiera existe en su empresa. Se corrigió agregando a cada robot su propia lista de sedes físicas permitidas, y se dividió el único robot que existía en tres, cada uno dueño solo de sus sedes:
+
+- **`fabricaciones-rocoto-malanga`**: ya activo, es el que existía desde la prueba del 10/12 (se le dejó la misma llave, para no tener que cambiar nada en su `.bat`). Dueño de las 5 sedes físicas de Rocoto y Malanga.
+- **`fabricaciones-123wok`**: nuevo, creado inactivo con una llave nueva. Dueño de las 4 sedes físicas de San Agustín/123 Wok.
+- **`fabricaciones-casa-de-nadie`**: nuevo, creado inactivo con una llave nueva. Dueño de la sede de Casa de Nadie.
+
+**Los 3 archivos del robot ya se actualizaron** (`botfabricacion.js`, `botfabricacion_123WOK.js`, `botfabricacion_CDN.js`, en `C:\robot-hiopos\AGENTE_BANCO_DE_FACTURAS`, con permiso de escritura que dio Mariluz). El cambio es siempre el mismo en los tres archivos: donde antes preguntaban "¿hay pendientes?" y avisaban "ya quedó registrada" contra el Apps Script viejo, ahora preguntan y avisan directo contra Gastro Central, usando la misma variable `HIOPOS_TOKEN` del `.bat` — solo que ahora esa variable es la *llave del robot* en la tabla `robots`, no el token del Apps Script. Nada más del archivo cambió: la parte que ya sabe entrar a Hiopos, elegir la sede, buscar la receta y guardar quedó exactamente igual.
+
+**Lo único que falta para que los otros dos robots (123 Wok y Casa de Nadie) empiecen a funcionar** es que Mariluz, desde el editor SQL de Supabase (nunca viéndolo ni escribiéndolo el asistente, como siempre con las llaves):
+1. Copie la llave de cada uno: `select llave from robots where nombre = 'fabricaciones-123wok';` y lo mismo para `fabricaciones-casa-de-nadie`.
+2. Pegue esa llave como el valor de `HIOPOS_TOKEN` en `Iniciar Bot Fabricacion_123WOK.bat` y `..._CDN.bat` respectivamente (reemplazando lo que haya ahí hoy).
+3. Active cada robot: `update robots set activo = true where nombre = 'fabricaciones-123wok';` (y lo mismo para el de Casa de Nadie) — o lo pide acá y se hace apenas confirme que ya puso la llave en el `.bat`.
+
+El robot de Rocoto+Malanga ya está activo y no necesita ningún cambio de `.bat`: la próxima vez que se ejecute, va a tomar las fabricaciones pendientes reales que ya existen (hoy hay 2, de "SUB. TIERRA DE MANI Y PECANAS").
+
+**Todavía pendiente, para una fase posterior:** unificar de verdad los tres "vigilantes" en uno solo (hoy Fabricaciones se conecta por su cuenta; Banco de Facturas y Cruce de Inventarios siguen siendo programas aparte que Mariluz abre por separado) — eso es la meta final que pidió, y se aborda una vez esta primera conexión quede probada funcionando.
+
+Archivos tocados: ninguno en este repositorio (fue otra función de base de datos, `_robot_id_valido` y ajustes a las 4 funciones existentes). Archivos tocados fuera de este repositorio: los 3 archivos del robot en `C:\robot-hiopos\AGENTE_BANCO_DE_FACTURAS`.
