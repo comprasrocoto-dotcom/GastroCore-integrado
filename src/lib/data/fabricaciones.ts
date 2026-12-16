@@ -291,6 +291,17 @@ export type FilaFabricacion = {
    * acompaña con la marca para no confundir, por ejemplo, la "Malanga"
    * catálogo con la "Malanga Ciudad del Río" física. */
   marca_nombre: string;
+  /** Número de documento ERP escrito a mano (campo viejo, ver comentario
+   * en `crearFabricacionConIngredientes`). */
+  numero_erp: string | null;
+  /** (16/12) Número de documento que el ROBOT de Hiopos escribe solo al
+   * registrar la fabricación — ver `fabricacion_bot_hecho` en Supabase.
+   * Si una fila tiene los dos (`numero_erp` Y `hiopos_documento`), se
+   * muestra el del robot por ser el más confiable/reciente. */
+  hiopos_documento: string | null;
+  /** (16/12) Estado del envío al robot: null (fabricación vieja, de antes
+   * del robot), 'pendiente', 'enviando', 'enviado'. Solo informativo. */
+  estado_hiopos: string | null;
 };
 
 /**
@@ -314,7 +325,7 @@ export async function listarFabricaciones(
   let query = supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
+      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, numero_erp, hiopos_documento, estado_hiopos, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
     )
     .in("sede_id", sedeIds)
     .order("fecha", { ascending: false })
@@ -353,6 +364,9 @@ export async function listarFabricaciones(
         tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
         sede_nombre: sede?.nombre ?? "—",
         marca_nombre: sede?.marcas?.nombre ?? "—",
+        numero_erp: (fila.numero_erp as string | null) ?? null,
+        hiopos_documento: (fila.hiopos_documento as string | null) ?? null,
+        estado_hiopos: (fila.estado_hiopos as string | null) ?? null,
       };
     })
     .filter((f) => (qSubreceta ? f.subreceta_nombre.toLowerCase().includes(qSubreceta) : true))
@@ -374,7 +388,7 @@ export async function listarFabricacionesPorSubreceta(
   const { data, error } = await supabase
     .from("fabricaciones")
     .select(
-      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
+      "id, fecha, subreceta_id, usuario_id, cantidad_preparada, unidad_codigo, observacion, numero_erp, hiopos_documento, estado_hiopos, subrecetas(nombre), usuarios(nombre), sedes(nombre, marcas(nombre))"
     )
     .eq("subreceta_id", subrecetaId)
     .order("fecha", { ascending: false })
@@ -404,6 +418,9 @@ export async function listarFabricacionesPorSubreceta(
       tiene_observacion: Boolean((fila.observacion as string | null)?.trim()),
       sede_nombre: sede?.nombre ?? "—",
       marca_nombre: sede?.marcas?.nombre ?? "—",
+      numero_erp: (fila.numero_erp as string | null) ?? null,
+      hiopos_documento: (fila.hiopos_documento as string | null) ?? null,
+      estado_hiopos: (fila.estado_hiopos as string | null) ?? null,
     };
   });
 }
