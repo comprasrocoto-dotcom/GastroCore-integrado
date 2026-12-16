@@ -234,6 +234,14 @@
     background-color: #FEE2E2;
   }
 
+  /* Semáforo de dos colores para Rendimiento (16/12, a pedido de Mariluz:
+     verde/rojo simple, no los tres niveles de .fab-chip-alerta de arriba). */
+  .fab-chip-bien {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+    color: #047857;
+    background-color: #D1FAE5;
+  }
+
   .fab-tab {
     @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors;
     color: var(--muted);
@@ -295,6 +303,7 @@
 .dark .fab-tab.activo { background-color: #000000 !important; }
 .dark .fab-chip-alerta { background-color: rgba(245, 158, 11, 0.16) !important; color: #FCD34D !important; }
 .dark .fab-chip-alerta-fuerte { background-color: rgba(239, 68, 68, 0.18) !important; color: #FCA5A5 !important; }
+.dark .fab-chip-bien { background-color: rgba(16, 185, 129, 0.16) !important; color: #6EE7B7 !important; }
 
 @media print {
   header, nav, .no-imprimir, button, a.btn-secondary, a.btn-primary { display: none !important; }
