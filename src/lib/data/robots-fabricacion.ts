@@ -1,0 +1,80 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * (16/12) Estado de los robots que conectan Fabricaciones con Hiopos — para
+ * el botón "Iniciar Fabricaciones" del Historial (mismo espíritu que el
+ * botón "Iniciar" de la página de Pedidos del Banco de Facturas). Usa el
+ * cliente de service_role porque la tabla "robots" tiene RLS activado sin
+ * ninguna política (a propósito: nadie entra ahí salvo por las funciones
+ * fabricacion_bot_* o desde el servidor). Nunca se selecciona la columna
+ * "llave".
+ */
+export type EstadoRobotFabricacion = {
+  nombre: string;
+  activo: boolean;
+  ultimoLatidoEn: string | null;
+  ultimoEstado: string | null;
+  ultimoDetalle: string | null;
+  solicitudEn: string | null;
+};
+
+export async function listarEstadoRobotsFabricacion(): Promise<EstadoRobotFabricacion[]> {
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return [];
+  }
+  const { data, error } = await admin
+    .from("robots")
+    .select("nombre, activo, ultimo_latido_en, ultimo_estado, ultimo_detalle, solicitud_en")
+    .like("nombre", "fabricaciones%")
+    .order("nombre");
+  if (error || !data) return [];
+  return data.map((r) => ({
+    nombre: r.nombre as string,
+    activo: r.activo as boolean,
+    ultimoLatidoEn: r.ultimo_latido_en as string | null,
+    ultimoEstado: r.ultimo_estado as string | null,
+    ultimoDetalle: r.ultimo_detalle as string | null,
+    solicitudEn: r.solicitud_en as string | null,
+  }));
+}
+
+/** Cuántas fabricaciones (en las sedes dadas) todavía no se subieron a Hiopos. */
+export async function contarFabricacionesPendientesHiopos(sedeIds: string[]): Promise<number> {
+  if (sedeIds.length === 0) return 0;
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return 0;
+  }
+  const { count } = await admin
+    .from("fabricaciones")
+    .select("id", { count: "exact", head: true })
+    .in("sede_id", sedeIds)
+    .in("estado_hiopos", ["pendiente", "revision"]);
+  return count ?? 0;
+}
+
+/**
+ * Pide que los robots activos revisen AHORA si hay fabricaciones
+ * pendientes, sin esperar su ciclo automático (hasta 3 minutos). No
+ * registra ni toca ninguna fabricación acá mismo: solo deja la señal para
+ * que el robot (vigilante.js, corriendo en la PC) la recoja.
+ */
+export async function solicitarRobotsFabricacionAhora(): Promise<
+  { ok: true } | { error: string }
+> {
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return { error: "No se pudo conectar con la base de datos." };
+  }
+  const { error } = await admin.rpc("fabricacion_solicitar_ahora");
+  if (error) return { error: error.message };
+  return { ok: true };
+}
