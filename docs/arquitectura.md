@@ -1056,6 +1056,7 @@ nueva `usuario_sedes` más dos funciones de seguridad actualizadas
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`)
 en ningún momento.
 
+
 ## Permisos por pantalla y por área, y pantalla para editar usuarios (27/10)
 
 Mariluz pidió poder elegir, usuario por usuario, qué pantallas puede ver
