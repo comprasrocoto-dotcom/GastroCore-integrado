@@ -1056,7 +1056,6 @@ nueva `usuario_sedes` más dos funciones de seguridad actualizadas
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`)
 en ningún momento.
 
-
 ## Permisos por pantalla y por área, y pantalla para editar usuarios (27/10)
 
 Mariluz pidió poder elegir, usuario por usuario, qué pantallas puede ver
@@ -2487,3 +2486,107 @@ Mariluz pidió que, igual que en la página de Pedidos del Banco de Facturas (do
 Archivos nuevos en este repositorio: `src/lib/data/robots-fabricacion.ts` (lee el estado de los robots y pide la revisión inmediata), `src/app/(protegido)/fabricaciones/BotonIniciarRobot.tsx`. Archivos tocados: `src/app/(protegido)/fabricaciones/actions.ts`, `src/app/(protegido)/fabricaciones/page.tsx`. Archivos tocados fuera de este repositorio: `vigilante.js`, en `C:\robot-hiopos\AGENTE_BANCO_DE_FACTURAS` (ahora también escucha esta señal, además de su revisión automática de siempre).
 
 **Pendiente, pedido el mismo día por Mariluz:** un botón parecido ("Iniciar agente") en la página de Cruce de Inventarios, para que quien vaya a procesar los inventarios sepa que desde ahí se envía. Esa web es un sistema aparte (no vive en este repositorio ni en este proyecto de Supabase) que todavía no se había revisado a fondo — queda pendiente conseguir acceso a su código para auditarlo antes de construir nada ahí, siguiendo el mismo orden de siempre (auditar → planear → confirmar → programar).
+
+## Arreglo: el robot de Fabricaciones de rocoto-malanga no subía nada (16/12)
+
+Mariluz avisó que había muchas recetas de malanga pendientes y el robot no
+estaba subiendo ninguna, aunque terminaba "sin error". Se encontraron y
+corrigieron, en cadena, cuatro problemas distintos que se venían tapando
+uno al otro:
+
+1. **Llave vieja en el `.bat` del robot.** El archivo `Iniciar Bot
+   Fabricacion.bat` todavía tenía la llave de seguridad del Apps Script
+   viejo, nunca actualizada cuando el robot se conectó a Gastro Central.
+   Cada consulta era rechazada con "Llave inválida". Mariluz sacó la llave
+   correcta del robot (tabla `robots` en Supabase) y la pegó ella misma en
+   el `.bat`.
+2. **El resumen del vigilante escondía el error.** `vigilante.js` filtraba
+   las líneas de su propio resumen y dejaba afuera las que empezaban con
+   ❌, por eso en la consola se veía "terminado: salió con código 0" en vez
+   del error real. Se agregó ❌ a ese filtro.
+3. **Un cambio anterior no había quedado realmente instalado.** El código
+   que revisa si alguien apretó "Iniciar Fabricaciones" en la web (reportado
+   como terminado en una fase anterior) no estaba de verdad en el archivo
+   `vigilante.js` de la computadora de Mariluz. Se volvió a agregar
+   (`revisarSolicitudFabricaciones`).
+4. **Un error en la base de datos bloqueaba la confirmación final.** La
+   función `fabricacion_bot_hecho`, que el robot llama para avisar "ya
+   quedó registrada en Hiopos", tenía un error de tipos en Postgres
+   (`uuid = uuid[]`) que nunca se había notado porque, por el problema 1,
+   nunca había llegado tráfico real hasta ahí. Se corrigió con una
+   migración.
+
+También se encontró, de casualidad, que la sede "Malanga Ciudad del Rio"
+había sido renombrada a "Malanga Distrito Vera" — eso resolvió además un
+problema aparte donde el robot se quedaba 30 segundos esperando al
+seleccionar esa sede en Hiopos.
+
+**Incidente real que hay que resolver a mano en Hiopos:** por el tiempo que
+tardaron estos arreglos, una fabricación ("Tierra de Maní y Pecanas",
+Rocoto Amsterdam) quedó registrada DOS veces en Hiopos (documentos A17780
+y A17783). Hace falta que alguien entre a Hiopos y anule/borre el
+documento A17780 (el A17783 es el que Gastro Central ya tiene guardado
+como el bueno). Esto no se puede corregir desde Gastro Central ni desde
+este chat — es un dato dentro de Hiopos.
+
+Del resto del lote pendiente (14 fabricaciones), 13 quedaron registradas
+bien y 1 falló dos veces por un detalle visual pasajero del navegador (no
+relacionado con los errores de arriba); esa queda pendiente para
+reintentarse sola en una próxima corrida.
+
+**Archivos tocados (computadora de Mariluz, no en GitHub):**
+`vigilante.js`, `botfabricacion.js`, `botfabricacion_123WOK.js`,
+`botfabricacion_CDN.js`, `Iniciar Bot Fabricacion.bat`.
+
+**Migraciones en Supabase:** `fix_fabricacion_bot_hecho_any_uuid_array`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
+
+## Columna nueva: Documento Hiopos en el historial de Fabricaciones (16/12)
+
+A pedido de Mariluz, el historial de Fabricaciones ahora muestra una
+columna "Documento Hiopos" con el número de documento que el robot generó
+en Hiopos al registrar cada fabricación (o "pendiente"/"enviando…" mientras
+todavía no se sabe ese número).
+
+**Archivos tocados:** `src/lib/data/fabricaciones.ts` (se agregaron los
+campos `numero_erp`, `hiopos_documento` y `estado_hiopos` a las consultas),
+`src/app/(protegido)/fabricaciones/page.tsx` (columna nueva en la tabla).
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
+
+## Resumen diario por correo del robot de Fabricaciones (16/12)
+
+Mariluz pidió que le llegue un aviso por correo sobre lo que hizo el robot
+de Fabricaciones. Eligió que sea un resumen una vez al día (no uno por cada
+fabricación), al correo `comprasrocoto@gmail.com`.
+
+Cada día, una tarea programada de Vercel (Vercel Cron) revisa lo que pasó
+el día anterior y manda un correo con: cuántas fabricaciones quedaron
+registradas solas en Hiopos, y el detalle de las que fallaron o quedaron
+para revisar manualmente. Si no pasó nada ese día, no manda correo.
+
+Para registrar los errores y revisiones sin tocar el mecanismo de
+reintentos que ya existía, se creó una tabla nueva (no se reusó ninguna
+columna vieja): `fabricacion_bot_eventos`, con su propia función
+`fabricacion_bot_evento()` para que los robots avisen "tuve un error" o
+"esto quedó para revisar" sin arriesgar el comportamiento actual.
+
+**Archivos nuevos:** `src/app/api/cron/resumen-fabricaciones/route.ts`
+(arma y manda el correo), `vercel.json` (programa el envío todos los días a
+las 7:00am hora Colombia).
+
+**Migraciones en Supabase:** `fabricacion_bot_eventos_log` (tabla +
+función), `fabricacion_bot_evento_permitir_anon` (corrección de permisos).
+
+**Pendiente del lado de Mariluz:** el correo se manda con un servicio
+externo llamado Resend. Para que funcione, Mariluz necesita crear su propia
+cuenta gratis en resend.com y cargar ELLA MISMA su clave de API en Vercel
+(nunca se le pide ni se escribe esa clave acá). Mientras tanto, la tarea
+programada corre igual pero el envío del correo falla de forma controlada
+(sin romper nada).
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
