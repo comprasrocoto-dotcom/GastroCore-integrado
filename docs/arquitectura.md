@@ -2630,3 +2630,22 @@ filtro de fechas).
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Ojito 👁 para ver la clave en los campos de contraseña (17/12)
+
+Mariluz pidió que, al escribir una clave, se pueda ver lo escrito para
+confirmar que quedó bien, y que sea igual en todos los sistemas. Ahora
+cada campo de contraseña (inicio de sesión, la clave del Recetario y
+cualquier otro que aparezca) trae un ojito a la derecha: un clic muestra
+la clave y otro la vuelve a ocultar. No cambia cómo se guarda ni se envía
+la clave; solo deja verla mientras se escribe.
+
+Es un mismo código pequeño que se agregó igual en Gastro Central, el
+Informe de Rentabilidad, el Cruce de Inventarios, el Banco de Facturas y el
+Sistema Unificado.
+
+**Archivos tocados:** `src/app/ojo-clave.ts` (nuevo: el código del ojito) y
+`src/app/layout.tsx` (lo carga en todas las pantallas).
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
