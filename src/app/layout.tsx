@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
+import { OJO_CLAVE } from "./ojo-clave";
 
 /**
  * Mismas fuentes que GastroCore (Inter + JetBrains Mono para números), para
@@ -41,6 +43,8 @@ export default function RootLayout({
           }}
         />
         {children}
+        {/* Ojito 👁 para ver la clave en todos los campos de contraseña. */}
+        <Script id="ojo-clave" strategy="afterInteractive" dangerouslySetInnerHTML={{ __html: OJO_CLAVE }} />
       </body>
     </html>
   );
