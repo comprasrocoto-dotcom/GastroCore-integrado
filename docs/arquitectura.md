@@ -2704,3 +2704,44 @@ forma controlada hasta que esa clave quede configurada.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+
+## Los correos ahora se mandan por Gmail, no por Resend (18/12)
+
+Mariluz pidió usar, para mandar estos correos, el mismo método que ya
+funciona en el Banco de Facturas, en vez de dar de alta un servicio nuevo
+(Resend). Se cambió el "cómo se manda" del correo en los dos avisos que ya
+existían -- el aviso al instante de cambios de otros (de arriba) y el
+resumen diario del robot de Fabricaciones (16/12) -- sin tocar nada de
+cuándo se manda ni de qué dicen.
+
+**Cómo manda el correo ahora:** igual que el Banco de Facturas, por Gmail
+directo (SMTP), usando la cuenta de Gmail de Mariluz y una "Contraseña de
+aplicación" (una clave de 16 caracteres que genera Google, distinta de la
+contraseña real de la cuenta, pensada justo para que una aplicación mande
+correos sin tener la contraseña verdadera). Se armó un archivo nuevo y
+compartido, `src/lib/correo-gmail.ts`, que usan los dos avisos por igual.
+
+**Secretos nuevos en Vercel (reemplazan a los de Resend):**
+- `GMAIL_APP_USUARIO`: el correo de Gmail que manda (el de Mariluz).
+- `GMAIL_APP_CLAVE`: la Contraseña de aplicación de 16 caracteres.
+
+Como siempre con una credencial de una cuenta real de Mariluz, Claude no la
+pide, no la ve y no la escribe en ningún lado -- ella la genera y la carga
+directamente en Vercel. `RESEND_API_KEY` y `RESEND_FROM` ya no se usan (se
+pueden borrar de Vercel cuando ella quiera). La variable `RESEND_TO` se
+mantiene igual que estaba (ya tenía el correo de destino configurado) para
+no renombrar algo que ya funcionaba, aunque el nombre ahora quede un poco
+desactualizado.
+
+**Pendiente del lado de Mariluz (reemplaza el pendiente de Resend de
+arriba):** generar su Contraseña de aplicación de Gmail y cargar
+`GMAIL_APP_USUARIO` / `GMAIL_APP_CLAVE` en Vercel. Mientras tanto, los dos
+avisos siguen funcionando igual (no se rompe nada), pero el envío del
+correo falla de forma controlada -- se probó en vivo contra el aviso al
+instante y responde correctamente "Faltan los secretos GMAIL_APP_USUARIO /
+GMAIL_APP_CLAVE en Vercel" en vez del error anterior de Resend.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) ni
+el Banco de Facturas en ningún momento -- solo se tomó como referencia su
+mismo método de envío.
