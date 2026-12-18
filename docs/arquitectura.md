@@ -2649,3 +2649,58 @@ Sistema Unificado.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Aviso al instante por correo: cambios de otros en Recetas, Subrecetas y Fabricaciones (17/12)
+
+Mariluz pidió que le llegue un aviso apenas alguien MÁS QUE ELLA cambie
+datos en Recetas o Fabricaciones. Aclaramos que era sobre cambios de
+**datos** hechos por otra persona (no sobre commits de código ni sobre
+inicios de sesión), que cubre también Subrecetas, y que lo quiere "al
+momento" — un correo por cada cambio, no un resumen diario — al mismo
+correo `comprasrocoto@gmail.com`.
+
+A diferencia del resumen diario de Fabricaciones (que corre una vez al día
+con Vercel Cron), este aviso es instantáneo: un disparador (trigger) de la
+base de datos manda el correo apenas se guarda el cambio, sin esperar
+ningún horario.
+
+**Qué dispara el aviso** (siempre que quien lo hizo no sea Mariluz):
+- Una Receta nueva o editada (se apoya en `historial_recetas`, que la app
+  ya escribe en cada creación/edición/cambio de ingredientes/ficha técnica).
+- Una Subreceta nueva o editada (igual, vía `historial_subrecetas`).
+- Una Fabricación nueva registrada (Fabricaciones no tiene historial de
+  ediciones, así que se avisa solo el registro inicial).
+
+**Cómo llega "al instante":** se habilitó la extensión `pg_net` en
+Supabase, que deja llamar una dirección web directamente desde un trigger
+de la base de datos, sin pasar por ningún cron ni demora de horario. Cada
+trigger (uno por `historial_recetas`, `historial_subrecetas` y
+`fabricaciones`) revisa quién hizo el cambio y, si no fue Mariluz, llama a
+una ruta nueva dentro de Gastro Central (`/api/webhooks/cambio-externo`),
+que arma y manda el correo usando el mismo Resend que ya se configuró para
+el resumen diario de Fabricaciones — no se duplicó ni se expuso esa clave
+en ningún otro lado.
+
+Esa ruta nueva está protegida con un secreto propio (`GC_WEBHOOK_SECRET`),
+generado por Claude igual que se hizo antes con `CRON_SECRET`: vive en
+Vercel y, en copia idéntica, dentro del Vault de Supabase (un lugar
+cifrado pensado justo para esto) para que el trigger lo use al llamar.
+Mariluz nunca lo ve ni lo escribe en ningún lado.
+
+**Archivos nuevos:** `src/app/api/webhooks/cambio-externo/route.ts` (recibe
+el aviso del trigger y manda el correo).
+
+**Migraciones en Supabase:** `habilitar_pg_net` (extensión), 
+`guardar_secreto_webhook_cambios` (el secreto en el Vault),
+`notificar_cambios_receta_subreceta_fabricacion` (las tres funciones y sus
+triggers).
+
+**Pendiente del lado de Mariluz:** este aviso manda el correo con el mismo
+Resend que el resumen diario de Fabricaciones, así que depende de lo mismo:
+que Mariluz cargue su propia clave de API de Resend en Vercel
+(`RESEND_API_KEY`). Mientras tanto, los triggers funcionan igual (no se
+rompe nada si alguien edita una receta), pero el envío del correo falla de
+forma controlada hasta que esa clave quede configurada.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
