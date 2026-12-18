@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { enviarCorreoGmail } from "@/lib/correo-gmail";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 /**
  * Resumen diario por correo del robot de Fabricaciones (16/12/2026, a
@@ -13,9 +15,11 @@ export const dynamic = "force-dynamic";
  * hoy en cada error/revision). No cambia nada del flujo de reintentos de
  * `fabricaciones.estado_hiopos` -- es solo lectura, para avisar.
  *
- * El correo se manda con Resend (https://resend.com). Mariluz crea su
- * propia cuenta y carga la API key directamente en Vercel (variable
- * RESEND_API_KEY) -- este codigo nunca la ve ni la pide.
+ * El correo se manda por Gmail (lib/correo-gmail.ts), con la cuenta de
+ * Mariluz y una Contraseña de aplicacion que ella genera y carga ella
+ * misma en Vercel (17/12/2026: mismo metodo que ya usa Banco de Facturas,
+ * en vez de un servicio externo nuevo como Resend) -- este codigo nunca
+ * ve ni pide esa contraseña.
  */
 
 function rangoDeAyerColombia(): { desde: string; hasta: string; etiqueta: string } {
@@ -107,27 +111,14 @@ export async function GET(req: Request) {
     ${errores.length === 0 && revisiones.length === 0 ? "<p>Sin fallas ni pendientes de revisión. 🎉</p>" : ""}
   `.trim();
 
-  if (!process.env.RESEND_API_KEY) {
-    return NextResponse.json({ enviado: false, error: "Falta configurar RESEND_API_KEY en Vercel." }, { status: 500 });
-  }
-
-  const resp = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-    },
-    body: JSON.stringify({
-      from: process.env.RESEND_FROM || "Gastro Central <onboarding@resend.dev>",
-      to: [process.env.RESEND_TO || "comprasrocoto@gmail.com"],
-      subject: `Robot de Fabricaciones — resumen del ${etiqueta}`,
-      html,
-    }),
+  const resultado = await enviarCorreoGmail({
+    para: process.env.RESEND_TO || "comprasrocoto@gmail.com",
+    asunto: `Robot de Fabricaciones — resumen del ${etiqueta}`,
+    html,
   });
 
-  if (!resp.ok) {
-    const texto = await resp.text();
-    return NextResponse.json({ enviado: false, error: texto }, { status: 502 });
+  if (!resultado.enviado) {
+    return NextResponse.json({ enviado: false, error: resultado.error }, { status: 500 });
   }
 
   return NextResponse.json({
