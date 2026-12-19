@@ -15,6 +15,7 @@ import {
 import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
 import BotonIniciarRobot from "./BotonIniciarRobot";
+import BotonRelanzarAtascadas from "./BotonRelanzarAtascadas";
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", {
@@ -191,8 +192,11 @@ export default async function FabricacionesPage({
               </p>
             )}
           </div>
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap gap-2">
             <BotonIniciarRobot />
+            {atascadasHiopos > 0 && (
+              <BotonRelanzarAtascadas sedeIds={sedeIds} cantidad={atascadasHiopos} />
+            )}
           </div>
         </div>
       </div>
