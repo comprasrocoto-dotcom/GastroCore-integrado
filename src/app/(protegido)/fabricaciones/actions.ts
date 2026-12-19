@@ -8,7 +8,10 @@ import {
   eliminarFabricacion as eliminarFabricacionDB,
   type LineaFabricacion,
 } from "@/lib/data/fabricaciones";
-import { solicitarRobotsFabricacionAhora } from "@/lib/data/robots-fabricacion";
+import {
+  solicitarRobotsFabricacionAhora,
+  relanzarFabricacionesAtascadasHiopos,
+} from "@/lib/data/robots-fabricacion";
 
 export type EstadoFabricacion = { error: string | null };
 
@@ -138,5 +141,32 @@ export async function solicitarRobotFabricacionAction() {
     throw new Error("No tenés permiso para esto.");
   }
   await solicitarRobotsFabricacionAhora();
+  revalidatePath("/fabricaciones");
+}
+
+/**
+ * "Relanzar atascadas" (19/12, a pedido de Mariluz): las fabricaciones que
+ * quedaron en "enviando" por más de 30 min (el robot las tomó pero algo le
+ * impidió terminar — login, ERP caído, etc.) vuelven a "pendiente" para que
+ * el robot las tome de nuevo en su próximo ciclo, igual que si fueran
+ * nuevas. Antes esto solo lo podía hacer el asistente a mano en la base de
+ * datos; pide confirmación en pantalla (BotonRelanzarAtascadas.tsx) porque
+ * toca datos reales. `sede_ids` viene del mismo listado que ya calculó la
+ * página para mostrar el aviso (ver page.tsx) — nunca se recalculan acá para
+ * no relanzar sedes distintas a las que el usuario está mirando.
+ */
+export async function relanzarAtascadasAction(formData: FormData) {
+  const usuario = await getUsuarioActual();
+  if (!usuario || !tieneModulo(usuario, "fabricaciones")) {
+    throw new Error("No tenés permiso para esto.");
+  }
+  const sedeIds = String(formData.get("sede_ids") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const resultado = await relanzarFabricacionesAtascadasHiopos(sedeIds);
+  if ("error" in resultado) {
+    throw new Error(resultado.error);
+  }
   revalidatePath("/fabricaciones");
 }
