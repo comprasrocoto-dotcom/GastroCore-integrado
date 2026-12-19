@@ -10,6 +10,7 @@ import { listarFabricaciones } from "@/lib/data/fabricaciones";
 import {
   listarEstadoRobotsFabricacion,
   contarFabricacionesPendientesHiopos,
+  contarFabricacionesAtascadasHiopos,
 } from "@/lib/data/robots-fabricacion";
 import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import BotonEliminarFabricacion from "./BotonEliminarFabricacion";
@@ -77,7 +78,7 @@ export default async function FabricacionesPage({
     : await getSedeIdsParaConsultar(sedeActiva);
   const mostrarColumnaSede = sedeIds.length > 1;
 
-  const [fabricaciones, robotsFabricacion, pendientesHiopos] = await Promise.all([
+  const [fabricaciones, robotsFabricacion, pendientesHiopos, atascadasHiopos] = await Promise.all([
     listarFabricaciones(sedeIds, {
       fechaDesde: searchParams.desde,
       fechaHasta: searchParams.hasta,
@@ -86,6 +87,7 @@ export default async function FabricacionesPage({
     }),
     listarEstadoRobotsFabricacion(),
     contarFabricacionesPendientesHiopos(sedeIds),
+    contarFabricacionesAtascadasHiopos(sedeIds),
   ]);
 
   const puedeEliminar = puedeEliminarFabricaciones(usuario);
@@ -182,6 +184,12 @@ export default async function FabricacionesPage({
                 {r.solicitudEn && " · solicitud enviada, esperando que el robot la recoja"}
               </p>
             ))}
+            {atascadasHiopos > 0 && (
+              <p className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                ⚠️ {atascadasHiopos} atascada{atascadasHiopos === 1 ? "" : "s"} hace más de 30 min en
+                &quot;enviando&quot; sin subirse — revisa el robot.
+              </p>
+            )}
           </div>
           <div className="mt-3">
             <BotonIniciarRobot />
