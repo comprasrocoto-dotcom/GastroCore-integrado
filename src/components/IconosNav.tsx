@@ -136,6 +136,17 @@ export function IconoManual(props: IconoProps) {
   );
 }
 
+/** Evaluaciones — tablilla con check (evaluación de conocimiento, 19/12). */
+export function IconoEvaluaciones(props: IconoProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M8 4.5h8a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V6A1.5 1.5 0 0 1 8 4.5Z" />
+      <path d="M9.5 3.5h5a1 1 0 0 1 1 1v1h-7v-1a1 1 0 0 1 1-1Z" />
+      <path d="M9 13.2l2 2 4-4.2" />
+    </svg>
+  );
+}
+
 /** Salir — flecha saliendo de una puerta (cerrar sesión). */
 export function IconoSalir(props: IconoProps) {
   return (
