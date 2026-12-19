@@ -16,6 +16,7 @@ const ETIQUETA_MODULO: Record<Modulo, string> = {
   manual: "Manual",
   recetario: "Recetario",
   fabricaciones: "Fabricaciones",
+  evaluaciones: "Evaluaciones",
 };
 
 const inputClase =
