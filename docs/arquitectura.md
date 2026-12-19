@@ -2745,3 +2745,73 @@ GMAIL_APP_CLAVE en Vercel" en vez del error anterior de Resend.
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) ni
 el Banco de Facturas en ningún momento -- solo se tomó como referencia su
 mismo método de envío.
+
+
+## Módulo nuevo: Evaluaciones de conocimiento de los cocineros (19/12)
+
+Mariluz pidió una forma de que los jefes de cocina evalúen cuánto sabe
+realmente cada cocinero de una receta o subreceta -- insumos, cantidades y
+método de preparación -- y que quede un registro de en qué debería
+enfocarse cada uno para mejorar. Se construyó un módulo nuevo,
+"Evaluaciones", pensado y diseñado con un criterio de evaluación de
+conocimiento (cómo se arma cada pregunta, cómo se puntúa, qué cuenta como
+"sabe" y qué no).
+
+**Cómo funciona, en dos partes:**
+
+1. **Cuestionario (lo responde el cocinero).** Se le muestra una lista de
+   insumos donde se mezclan los que de verdad lleva la receta con otros
+   que no (para que no adivine por descarte), y tiene que marcar cuáles
+   lleva de verdad y escribir la cantidad que recuerda de cada uno que
+   marca. La corrección es automática: no hace falta que el jefe de cocina
+   la revise, y acepta un margen de error del 10% en las cantidades (nadie
+   pesa de memoria al gramo exacto).
+2. **Rúbrica (la llena el jefe de cocina, mirando cocinar o preguntando).**
+   Son 4 aspectos -- insumos y proporciones en la práctica, dominio del
+   método de preparación, consistencia/criterio, y autonomía -- cada uno
+   calificado del 1 al 5, con un espacio para anotar observaciones.
+
+Con esas dos partes arma un puntaje total y le asigna un nivel ("Dominado",
+"En desarrollo" o "Necesita refuerzo"), y además genera automáticamente un
+**foco a reforzar** en texto simple (ej. "Practicar el pesaje de cada
+insumo contra la ficha de la receta") según en qué haya fallado más. Cada
+evaluación queda guardada con fecha, quién la hizo y el detalle completo, y
+se puede volver a ver después para ver la evolución de un cocinero en el
+tiempo.
+
+**Alcance inicial (a pedido de Mariluz):** solo las recetas y subrecetas
+que ya tienen ficha técnica cargada (146 recetas + 53 subrecetas), porque
+el cuestionario necesita los insumos y cantidades reales para armarse y
+corregirse solo. A los cocineros no se les da usuario ni contraseña --
+se los identifica solo por el nombre que escribe quien evalúa.
+
+**Pantallas nuevas:**
+- `/evaluaciones`: historial de evaluaciones de la sede, con filtro por
+  cocinero.
+- `/evaluaciones/nueva`: elegir receta/subreceta y cocinero, y completar el
+  cuestionario + la rúbrica.
+- `/evaluaciones/[id]`: el detalle completo de una evaluación ya hecha
+  (puntajes, foco a reforzar, y el desglose fila por fila).
+
+Se agregó también un ícono y entrada nueva "Evaluaciones" en el menú
+lateral, y un permiso nuevo del mismo tipo que ya existe para los otros
+módulos (Fabricaciones, Recetas, etc.), así que se puede activar o
+desactivar por usuario desde Configuración → Roles y permisos, igual que
+los demás.
+
+**Migraciones en Supabase:** `crear_evaluaciones_conocimiento` (tabla nueva
+`evaluaciones_conocimiento`, con el mismo aislamiento por sede que usan las
+demás tablas del sistema).
+
+**Archivos nuevos principales:** `src/lib/evaluaciones-rubrica.ts` (reglas
+de puntaje y nivel), `src/lib/data/evaluaciones.ts` (toda la lógica:
+armar el cuestionario con insumos reales + señuelos, corregirlo, guardar y
+listar evaluaciones), y las tres pantallas de arriba con su formulario.
+
+Se probó en vivo creando una evaluación de punta a punta (quedó guardada
+como "Prueba QA" en la sede Casa de Nadie, a modo de prueba -- se puede
+borrar cuando Mariluz confirme que no la necesita) y el cálculo de
+puntajes, nivel y foco a reforzar funcionó correctamente.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
