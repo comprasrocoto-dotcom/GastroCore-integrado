@@ -60,6 +60,32 @@ export async function contarFabricacionesPendientesHiopos(sedeIds: string[]): Pr
 }
 
 /**
+ * (19/12, a pedido de Mariluz) Cuántas fabricaciones llevan "enviando" sin
+ * resolverse hace rato (más de 30 min) — el robot las tomó pero algo le
+ * impidió terminar (login, ERP caído, etc.). No se cuentan como
+ * "pendientes" arriba porque técnicamente el robot ya las agarró, pero si
+ * llevan mucho tiempo así es señal de que el robot necesita revisión, no
+ * que ya estén en camino.
+ */
+export async function contarFabricacionesAtascadasHiopos(sedeIds: string[]): Promise<number> {
+  if (sedeIds.length === 0) return 0;
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return 0;
+  }
+  const haceTreintaMin = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { count } = await admin
+    .from("fabricaciones")
+    .select("id", { count: "exact", head: true })
+    .in("sede_id", sedeIds)
+    .eq("estado_hiopos", "enviando")
+    .lt("hiopos_actualizado_en", haceTreintaMin);
+  return count ?? 0;
+}
+
+/**
  * Pide que los robots activos revisen AHORA si hay fabricaciones
  * pendientes, sin esperar su ciclo automático (hasta 3 minutos). No
  * registra ni toca ninguna fabricación acá mismo: solo deja la señal para
