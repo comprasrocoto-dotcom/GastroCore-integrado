@@ -96,6 +96,41 @@ export async function contarFabricacionesAtascadasHiopos(sedeIds: string[]): Pro
 }
 
 /**
+ * (19/12, a pedido de Mariluz) Devuelve a "pendiente" las fabricaciones que
+ * llevan atascadas en "enviando" hace más de 30 min — el mismo grupo exacto
+ * que cuenta `contarFabricacionesAtascadasHiopos` arriba (mismas sedes,
+ * mismo corte de 30 min contra `creado_en`), para no relanzar nada que el
+ * aviso de arriba no esté mostrando. Así el robot las vuelve a tomar en su
+ * próximo ciclo como si fueran nuevas. Antes esto solo lo podía hacer el
+ * asistente a mano con una consulta directa a la base de datos; ahora lo
+ * dispara el botón "Relanzar atascadas" del panel (con confirmación en
+ * pantalla, ver BotonRelanzarAtascadas.tsx) para que Mariluz no tenga que
+ * pedirlo cada vez. No toca `hiopos_intentos` ni `hiopos_error`: quedan
+ * como historial de los intentos previos.
+ */
+export async function relanzarFabricacionesAtascadasHiopos(
+  sedeIds: string[]
+): Promise<{ ok: true; cantidad: number } | { error: string }> {
+  if (sedeIds.length === 0) return { ok: true, cantidad: 0 };
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return { error: "No se pudo conectar con la base de datos." };
+  }
+  const haceTreintaMin = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data, error } = await admin
+    .from("fabricaciones")
+    .update({ estado_hiopos: "pendiente" })
+    .in("sede_id", sedeIds)
+    .eq("estado_hiopos", "enviando")
+    .lt("creado_en", haceTreintaMin)
+    .select("id");
+  if (error) return { error: error.message };
+  return { ok: true, cantidad: data?.length ?? 0 };
+}
+
+/**
  * Pide que los robots activos revisen AHORA si hay fabricaciones
  * pendientes, sin esperar su ciclo automático (hasta 3 minutos). No
  * registra ni toca ninguna fabricación acá mismo: solo deja la señal para
