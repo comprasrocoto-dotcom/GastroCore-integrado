@@ -14,6 +14,7 @@ import {
   IconoConfiguracion,
   IconoRecetario,
   IconoFabricaciones,
+  IconoEvaluaciones,
   IconoMarcas,
   IconoUsuarios,
   IconoManual,
@@ -57,6 +58,11 @@ import { logout } from "@/app/login/actions";
  * final de todo, después de "Recetario", por la misma razón que ese: no
  * tiene equivalente en el sistema viejo.
  *
+ * "Evaluaciones" (19/12) es el módulo donde los jefes de cocina evalúan el
+ * conocimiento de recetas/subrecetas de los cocineros — tampoco tiene
+ * equivalente en el GastroCore real, así que va al final de todo, después
+ * de "Fabricaciones".
+ *
  * Desde el 26/10, cada usuario puede tener una lista de módulos
  * permitidos (`usuarios.modulos`, ver "Usuarios") — si la tiene, acá se
  * filtra para no mostrar ni un link a lo que no puede ver. La pantalla
@@ -72,6 +78,7 @@ const NAV = [
   { href: "/manual", label: "Manual", Icono: IconoManual },
   { href: "/recetario", label: "Recetario", Icono: IconoRecetario },
   { href: "/fabricaciones", label: "Fabricaciones", Icono: IconoFabricaciones },
+  { href: "/evaluaciones", label: "Evaluaciones", Icono: IconoEvaluaciones },
 ];
 
 const NAV_MAESTRO = [
