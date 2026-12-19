@@ -66,6 +66,16 @@ export async function contarFabricacionesPendientesHiopos(sedeIds: string[]): Pr
  * "pendientes" arriba porque técnicamente el robot ya las agarró, pero si
  * llevan mucho tiempo así es señal de que el robot necesita revisión, no
  * que ya estén en camino.
+ *
+ * (19/12, correción el mismo día) La primera versión comparaba contra
+ * `hiopos_actualizado_en`, pero el robot REESCRIBE esa columna cada vez
+ * que vuelve a intentar (cada ~18 min), aunque la fabricación sea la
+ * misma y lleve días sin poder subirse — entonces nunca llegaba a pasar
+ * 30 min y el aviso nunca aparecía, por más atascado que estuviera en
+ * realidad (se confirmó con datos reales: filas con `creado_en` de hace
+ * 3 días, pero `hiopos_actualizado_en` de hace minutos). Ahora se compara
+ * contra `creado_en` (la fecha en que se creó la fabricación, que el
+ * robot nunca toca), que sí refleja cuánto tiempo real lleva sin subirse.
  */
 export async function contarFabricacionesAtascadasHiopos(sedeIds: string[]): Promise<number> {
   if (sedeIds.length === 0) return 0;
@@ -81,7 +91,7 @@ export async function contarFabricacionesAtascadasHiopos(sedeIds: string[]): Pro
     .select("id", { count: "exact", head: true })
     .in("sede_id", sedeIds)
     .eq("estado_hiopos", "enviando")
-    .lt("hiopos_actualizado_en", haceTreintaMin);
+    .lt("creado_en", haceTreintaMin);
   return count ?? 0;
 }
 
