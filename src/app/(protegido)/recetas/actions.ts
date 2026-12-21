@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { crearRecetaConIngredientes, actualizarRecetaConIngredientes } from "@/lib/data/recetas";
+import {
+  crearRecetaConIngredientes,
+  actualizarRecetaConIngredientes,
+  obtenerReceta,
+} from "@/lib/data/recetas";
+import { listarIngredientesDeReceta } from "@/lib/data/ingredientes";
 import { registrarHistorialReceta } from "@/lib/data/historial";
 
 export type EstadoReceta = { error: string | null };
@@ -138,6 +143,51 @@ export async function actualizarFotoReceta(recetaId: string, sedeId: string, url
 
   revalidatePath(`/recetas/${recetaId}`);
   revalidatePath("/recetario");
+}
+
+/**
+ * Clona una receta: crea una receta nueva ("<nombre original> (copia)")
+ * en la misma familia/subfamilia, con el mismo rendimiento y los mismos
+ * ingredientes de la original. A pedido de Mariluz (21/12/2026) la ficha
+ * técnica (preparación/emplatado/notas), la foto y el precio de venta NO
+ * se copian — quedan en blanco en la receta clonada para que se carguen
+ * de nuevo (la nueva receta normalmente no se ve ni se vende igual).
+ * Deja a la receta clonada en "Editar receta" para ajustar nombre,
+ * ingredientes o precio antes de guardar.
+ */
+export async function clonarReceta(recetaId: string, sedeId: string) {
+  const original = await obtenerReceta(recetaId);
+  if (!original) return;
+
+  const ingredientes = await listarIngredientesDeReceta(recetaId);
+  const lineas = ingredientes
+    .filter((l) => (l.tipo_item === "insumo" ? l.insumo_id : l.subreceta_id))
+    .map((l) => ({
+      tipoItem: l.tipo_item,
+      itemId: (l.tipo_item === "insumo" ? l.insumo_id : l.subreceta_id) as string,
+      cantidad: l.cantidad,
+      unidadCodigo: l.unidad_codigo,
+      mermaPct: l.merma_pct,
+    }));
+
+  const resultado = await crearRecetaConIngredientes({
+    sedeId,
+    nombre: `${original.nombre} (copia)`,
+    familiaId: original.familia_id,
+    subfamiliaId: original.subfamilia_id,
+    rendimiento: original.rendimiento,
+    unidadRendimientoCodigo: original.unidad_rendimiento_codigo,
+    desvioPct: original.desvio_pct,
+    precioReal: null,
+    lineas,
+  });
+
+  if ("error" in resultado) return;
+
+  await registrarHistorialReceta(resultado.id, "clonacion");
+
+  revalidatePath("/recetas");
+  redirect(`/recetas/nueva?edit=${resultado.id}&sede=${sedeId}`);
 }
 
 export async function guardarFicha(formData: FormData) {
