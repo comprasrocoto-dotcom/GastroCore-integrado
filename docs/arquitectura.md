@@ -2815,3 +2815,24 @@ puntajes, nivel y foco a reforzar funcionó correctamente.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Recetas: botón para clonar una receta (21/12)
+
+Mariluz pidió, mirando la lista de Recetas (BAR > CERVEZA), la opción de
+clonar una receta para no tener que armar una parecida desde cero. Ahora,
+en el detalle de cada receta, junto a "✎ Editar receta", hay un botón
+"⎘ Clonar" que crea una receta nueva con el mismo nombre + "(copia)", la
+misma familia y los mismos ingredientes, y la deja abierta en "Editar
+receta" para ajustar lo que haga falta antes de guardar.
+
+A pedido de Mariluz, lo único que NO se copia es la ficha técnica
+(preparación, emplatado, notas), la foto y el precio de venta -- quedan en
+blanco en la receta clonada, porque lo normal es que una receta clonada no
+se vea ni se venda igual que la original.
+
+**Archivos tocados:** `src/app/(protegido)/recetas/actions.ts` (nueva
+función `clonarReceta`) y `src/app/(protegido)/recetas/[id]/page.tsx` (el
+botón nuevo, al lado de "Editar receta").
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
