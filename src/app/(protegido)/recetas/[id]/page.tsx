@@ -9,7 +9,7 @@ import { obtenerFichaPorReceta } from "@/lib/data/fichas";
 import { listarHistorialReceta } from "@/lib/data/historial";
 import { ZONA_HORARIA_COLOMBIA } from "@/lib/fecha";
 import SubidaFoto from "@/components/SubidaFoto";
-import { actualizarFotoReceta, guardarFicha } from "../actions";
+import { actualizarFotoReceta, guardarFicha, clonarReceta } from "../actions";
 
 // Esta pantalla se abre siempre justo después de crear/editar la receta
 // (redirect desde el formulario). Sin esto, Next a veces sirve una versión
@@ -117,6 +117,10 @@ export default async function RecetaDetallePage({
     "use server";
     await actualizarFotoReceta(recetaId, recetaSedeId, url);
   }
+  async function clonarEstaReceta() {
+    "use server";
+    await clonarReceta(recetaId, recetaSedeId);
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,6 +150,11 @@ export default async function RecetaDetallePage({
           <Link href={`/recetas/nueva?edit=${receta.id}&sede=${receta.sede_id}`} className="btn-primary">
             ✎ Editar receta
           </Link>
+          <form action={clonarEstaReceta} className="contents">
+            <button type="submit" className="btn-secondary">
+              ⎘ Clonar
+            </button>
+          </form>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <SubidaFoto
