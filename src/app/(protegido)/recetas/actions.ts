@@ -10,6 +10,7 @@ import {
 } from "@/lib/data/recetas";
 import { listarIngredientesDeReceta } from "@/lib/data/ingredientes";
 import { registrarHistorialReceta } from "@/lib/data/historial";
+import { lineasCambiaron, numerosDistintos, type LineaComparable } from "@/lib/data/comparar-ingredientes";
 
 export type EstadoReceta = { error: string | null };
 
@@ -104,15 +105,29 @@ export async function actualizarRecetaCompleta(
     return { error: "No se pudo leer la lista de ingredientes." };
   }
 
+  const familiaId = String(formData.get("familia_id") ?? "") || null;
+  const rendimiento = Number(formData.get("rendimiento") ?? 0) || null;
+  const unidadRendimientoCodigo = String(formData.get("unidad_rendimiento_codigo") ?? "") || null;
+  const desvioPct = Number(formData.get("desvio_pct") ?? 0) / 100;
+  const precioReal = Number(formData.get("precio_real") ?? 0) || null;
+
+  // Estado de ANTES de guardar -- se usa solo para decidir qué "accion"
+  // queda en el historial (ver comparar-ingredientes.ts), nunca para la
+  // actualización en sí.
+  const [recetaAntes, ingredientesAntes] = await Promise.all([
+    obtenerReceta(id),
+    listarIngredientesDeReceta(id),
+  ]);
+
   const resultado = await actualizarRecetaConIngredientes({
     id,
     sedeId,
     nombre,
-    familiaId: String(formData.get("familia_id") ?? "") || null,
-    rendimiento: Number(formData.get("rendimiento") ?? 0) || null,
-    unidadRendimientoCodigo: String(formData.get("unidad_rendimiento_codigo") ?? "") || null,
-    desvioPct: Number(formData.get("desvio_pct") ?? 0) / 100,
-    precioReal: Number(formData.get("precio_real") ?? 0) || null,
+    familiaId,
+    rendimiento,
+    unidadRendimientoCodigo,
+    desvioPct,
+    precioReal,
     lineas,
   });
 
@@ -120,7 +135,28 @@ export async function actualizarRecetaCompleta(
     return { error: `No se pudo actualizar la receta: ${resultado.error}` };
   }
 
-  await registrarHistorialReceta(id, "edicion");
+  const soloCambiaronIngredientes =
+    recetaAntes !== null &&
+    recetaAntes.nombre === nombre &&
+    recetaAntes.familia_id === familiaId &&
+    !numerosDistintos(recetaAntes.rendimiento, rendimiento) &&
+    recetaAntes.unidad_rendimiento_codigo === unidadRendimientoCodigo &&
+    !numerosDistintos(recetaAntes.desvio_pct, desvioPct) &&
+    !numerosDistintos(recetaAntes.precio_real, precioReal) &&
+    lineasCambiaron(
+      ingredientesAntes.map(
+        (l): LineaComparable => ({
+          tipoItem: l.tipo_item,
+          itemId: (l.tipo_item === "insumo" ? l.insumo_id : l.subreceta_id) ?? "",
+          cantidad: l.cantidad,
+          unidadCodigo: l.unidad_codigo,
+          mermaPct: l.merma_pct,
+        })
+      ),
+      lineas
+    );
+
+  await registrarHistorialReceta(id, soloCambiaronIngredientes ? "ingredientes" : "edicion");
 
   revalidatePath("/recetas");
   revalidatePath(`/recetas/${id}`);
