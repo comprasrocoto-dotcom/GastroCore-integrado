@@ -2836,3 +2836,21 @@ botón nuevo, al lado de "Editar receta").
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Recetario: ya se ve el tiempo de preparación (22/12)
+
+Mariluz cargó el "Tiempo de preparación (min)" en la Ficha técnica de una
+receta, pero esa cifra no aparecía en ningún lado cuando se abría la
+receta en el Recetario (la pantalla que usan Bar/Cocina para consultar las
+recetas). El dato ya se guardaba bien en la base; lo que faltaba era
+mostrarlo en esa pantalla.
+
+Ahora, al abrir una receta o subreceta en el Recetario, junto al cuadro de
+"Rendimiento producido" aparece un cuadro igual de "Tiempo de preparación"
+con los minutos cargados (si la receta no tiene rendimiento cargado, el
+cuadro del tiempo ocupa todo el ancho solo).
+
+**Archivo tocado:** `src/app/(protegido)/recetario/RecetarioExplorador.tsx`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
