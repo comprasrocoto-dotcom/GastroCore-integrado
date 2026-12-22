@@ -390,15 +390,32 @@ export default function RecetarioExplorador({
               </div>
             )}
             <div className="flex flex-col gap-4 p-5">
-              {detalle.rendimiento && (
-                <div className="rounded-lg border border-slate-200 p-3 text-center">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    Rendimiento producido
-                  </p>
-                  <p className="mt-1 text-2xl font-bold">
-                    {detalle.rendimiento} {detalle.unidad_rendimiento_codigo ?? ""}
-                  </p>
-                  <p className="text-xs text-slate-400">Esta preparación rinde por tanda.</p>
+              {(detalle.rendimiento || detalle.tiempo_min) && (
+                <div
+                  className={`grid gap-3 ${
+                    detalle.rendimiento && detalle.tiempo_min ? "grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  {detalle.rendimiento && (
+                    <div className="rounded-lg border border-slate-200 p-3 text-center">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Rendimiento producido
+                      </p>
+                      <p className="mt-1 text-2xl font-bold">
+                        {detalle.rendimiento} {detalle.unidad_rendimiento_codigo ?? ""}
+                      </p>
+                      <p className="text-xs text-slate-400">Esta preparación rinde por tanda.</p>
+                    </div>
+                  )}
+                  {detalle.tiempo_min && (
+                    <div className="rounded-lg border border-slate-200 p-3 text-center">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Tiempo de preparación
+                      </p>
+                      <p className="mt-1 text-2xl font-bold">⏱ {detalle.tiempo_min} min</p>
+                      <p className="text-xs text-slate-400">De principio a fin.</p>
+                    </div>
+                  )}
                 </div>
               )}
 
