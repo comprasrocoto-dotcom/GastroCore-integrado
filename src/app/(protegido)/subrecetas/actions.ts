@@ -7,8 +7,11 @@ import { getUsuarioActual } from "@/lib/auth/usuario-actual";
 import {
   crearSubrecetaConIngredientes,
   actualizarSubrecetaConIngredientes,
+  obtenerSubreceta,
 } from "@/lib/data/subrecetas";
+import { listarIngredientesDeSubreceta } from "@/lib/data/ingredientes";
 import { registrarHistorialSubreceta } from "@/lib/data/historial-subrecetas";
+import { lineasCambiaron, numerosDistintos, type LineaComparable } from "@/lib/data/comparar-ingredientes";
 
 export type EstadoSubreceta = { error: string | null };
 
@@ -118,14 +121,27 @@ export async function actualizarSubrecetaCompleta(
     return { error: "No se pudo leer la lista de ingredientes." };
   }
 
+  const rendimiento = Number(formData.get("rendimiento") ?? 0) || null;
+  const unidadRendimientoCodigo = String(formData.get("unidad_rendimiento_codigo") ?? "") || null;
+  const desvioPct = Number(formData.get("desvio_pct") ?? 0) / 100;
+  const subfamiliaId = String(formData.get("subfamilia_id") ?? "") || null;
+
+  // Estado de ANTES de guardar -- se usa solo para decidir qué "accion"
+  // queda en el historial (ver comparar-ingredientes.ts), nunca para la
+  // actualización en sí.
+  const [subrecetaAntes, ingredientesAntes] = await Promise.all([
+    obtenerSubreceta(id),
+    listarIngredientesDeSubreceta(id),
+  ]);
+
   const resultado = await actualizarSubrecetaConIngredientes({
     id,
     sedeId,
     nombre,
-    rendimiento: Number(formData.get("rendimiento") ?? 0) || null,
-    unidadRendimientoCodigo: String(formData.get("unidad_rendimiento_codigo") ?? "") || null,
-    desvioPct: Number(formData.get("desvio_pct") ?? 0) / 100,
-    subfamiliaId: String(formData.get("subfamilia_id") ?? "") || null,
+    rendimiento,
+    unidadRendimientoCodigo,
+    desvioPct,
+    subfamiliaId,
     lineas,
   });
 
@@ -133,7 +149,27 @@ export async function actualizarSubrecetaCompleta(
     return { error: `No se pudo actualizar la subreceta: ${resultado.error}` };
   }
 
-  await registrarHistorialSubreceta(id, "edicion");
+  const soloCambiaronIngredientes =
+    subrecetaAntes !== null &&
+    subrecetaAntes.nombre === nombre &&
+    !numerosDistintos(subrecetaAntes.rendimiento, rendimiento) &&
+    subrecetaAntes.unidad_rendimiento_codigo === unidadRendimientoCodigo &&
+    !numerosDistintos(subrecetaAntes.desvio_pct, desvioPct) &&
+    subrecetaAntes.subfamilia_id === subfamiliaId &&
+    lineasCambiaron(
+      ingredientesAntes.map(
+        (l): LineaComparable => ({
+          tipoItem: l.tipo_item,
+          itemId: (l.tipo_item === "insumo" ? l.insumo_id : l.subreceta_id) ?? "",
+          cantidad: l.cantidad,
+          unidadCodigo: l.unidad_codigo,
+          mermaPct: l.merma_pct,
+        })
+      ),
+      lineas
+    );
+
+  await registrarHistorialSubreceta(id, soloCambiaronIngredientes ? "ingredientes" : "edicion");
 
   revalidatePath("/subrecetas");
   revalidatePath(`/subrecetas/${id}`);
