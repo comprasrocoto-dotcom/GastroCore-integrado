@@ -2854,3 +2854,55 @@ cuadro del tiempo ocupa todo el ancho solo).
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Encontrado y arreglado: el middleware bloqueaba las llamadas de API (22/12)
+
+Mariluz reportó que no le estaban llegando los correos de aviso de cambios
+(cuando alguien más edita una Receta/Subreceta o registra una Fabricación).
+Al revisar, el problema resultó ser más grande de lo que parecía: no era
+solo ese aviso, sino que **ninguna de las tres rutas de API del sistema
+podía ejecutarse nunca**, desde que existen.
+
+**Qué pasaba exactamente:** el middleware que protege las pantallas de
+Gastro Central (el que redirige a `/login` si no hay sesión iniciada) corre
+en todas las rutas, incluidas las de `/api/*`. Esas rutas de API no las
+llama una persona desde el navegador — las llama el propio sistema, sin
+sesión de usuario: el trigger de la base de datos (avisos de cambios), el
+robot de Hiopos (sincronización de precios de compras) y Vercel Cron
+(resumen diario de Fabricaciones). Como nunca hay sesión en esas llamadas,
+el middleware las redirigía a `/login` antes de que llegaran a ejecutar su
+lógica — y como esa redirección devuelve un `200 OK` con la página de login
+(no un error), todo parecía normal desde la base de datos y desde Vercel:
+no había ningún error visible, solo silencio.
+
+Se confirmó revisando el historial de llamadas del trigger de la base de
+datos (`net._http_response`): cada llamada reciente devolvía el HTML de la
+página de login en vez de la respuesta del webhook, a pesar de que sí había
+cambios recientes de otras personas que debían haber disparado el aviso.
+
+**Qué se corrigió:** se actualizó `src/middleware.ts` para que las rutas
+`/api/*` queden afuera de esa protección — cada una ya valida su propio
+secreto por su cuenta (`GC_WEBHOOK_SECRET`, `GC_COMPRAS_WEBHOOK_SECRET` o
+`CRON_SECRET`, según corresponda), así que no necesitan ni deben depender
+de la sesión del navegador. Se verificó después del cambio que una llamada
+sin sesión a `/api/webhooks/cambio-externo` ya no se redirige a `/login`
+(ahora responde `405` por el método, en vez del `200` con la página de
+login de antes).
+
+**Esto probablemente también afectaba, en silencio:**
+- La sincronización de precios de compras desde el robot de Hiopos
+  (`/api/integraciones/precio-compra`).
+- El resumen diario de Fabricaciones por correo
+  (`/api/cron/resumen-fabricaciones`), que manda Vercel Cron todos los
+  días a las 7am hora Colombia.
+
+Vale la pena que Mariluz confirme si esos dos correos (el resumen diario de
+Fabricaciones, y los avisos de corrección de precios de compras) tampoco le
+estaban llegando — con este arreglo deberían volver a funcionar los tres a
+la vez, pero no hay forma de confirmar desde acá si ya dejaron de llegar
+antes de este cambio.
+
+**Archivo tocado:** `src/middleware.ts`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
