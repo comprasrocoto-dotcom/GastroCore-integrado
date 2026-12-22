@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { enviarCorreoGmail } from "@/lib/correo-gmail";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  diffIngredientes,
+  idsReferenciados,
+  type LineaIngredienteSnapshot,
+} from "@/lib/diff-ingredientes";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -20,6 +26,15 @@ export const maxDuration = 30;
  * Mariluz y una Contraseña de aplicacion que ella genera y carga ella
  * misma en Vercel (17/12/2026: mismo metodo que ya usa Banco de Facturas,
  * en vez de un servicio externo nuevo como Resend).
+ *
+ * (22/12/2026, a pedido de Mariluz) Para Receta/Subreceta, el correo
+ * ademas trae el detalle linea por linea de que cambio en los
+ * ingredientes (se agrego/quito un insumo, o le cambio la cantidad) --
+ * comparando la version de historial que dispara este webhook contra la
+ * version anterior guardada (ver `diff-ingredientes.ts`). Se consulta con
+ * el cliente admin (bypasea RLS) porque esta ruta no tiene sesion de
+ * usuario -- es un llamado servidor-a-servidor, igual que el resto de
+ * este archivo.
  */
 
 type CuerpoWebhook = {
@@ -52,6 +67,57 @@ const ICONO_ACCION: Record<string, string> = {
   ficha_tecnica: "📓",
 };
 
+const TABLA_HISTORIAL: Record<string, { tabla: string; columnaEntidad: string }> = {
+  recetas: { tabla: "historial_recetas", columnaEntidad: "receta_id" },
+  subrecetas: { tabla: "historial_subrecetas", columnaEntidad: "subreceta_id" },
+};
+
+function escaparHtml(texto: string): string {
+  return texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Busca la version de historial que disparo este webhook y la anterior,
+ * y arma la lista de diferencias en los ingredientes entre las dos. Para
+ * Fabricaciones (que no tiene historial propio) o si todavia no hay una
+ * version anterior con la que comparar (la entidad recien se creo),
+ * devuelve un array vacio -- no es un error, simplemente no hay nada que
+ * mostrar. */
+async function calcularDetalleIngredientes(tabla: string, entidadId: string | undefined): Promise<string[]> {
+  const config = TABLA_HISTORIAL[tabla];
+  if (!config || !entidadId) return [];
+
+  const supabase = createAdminClient();
+  const { data: versiones } = await supabase
+    .from(config.tabla)
+    .select("version, snapshot")
+    .eq(config.columnaEntidad, entidadId)
+    .order("version", { ascending: false })
+    .limit(2);
+
+  if (!versiones || versiones.length < 2) return [];
+
+  const snapshotActual = versiones[0].snapshot as { ingredientes?: LineaIngredienteSnapshot[] } | null;
+  const snapshotAnterior = versiones[1].snapshot as { ingredientes?: LineaIngredienteSnapshot[] } | null;
+  const ingredientesActual = snapshotActual?.ingredientes ?? [];
+  const ingredientesAnterior = snapshotAnterior?.ingredientes ?? [];
+
+  const { insumoIds, subrecetaIds } = idsReferenciados(ingredientesAnterior, ingredientesActual);
+  const [{ data: insumos }, { data: subrecetasNombres }] = await Promise.all([
+    insumoIds.length
+      ? supabase.from("insumos").select("id, articulo").in("id", insumoIds)
+      : Promise.resolve({ data: [] as { id: string; articulo: string }[] }),
+    subrecetaIds.length
+      ? supabase.from("subrecetas").select("id, nombre").in("id", subrecetaIds)
+      : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
+  ]);
+
+  const nombres = new Map<string, string>();
+  for (const fila of insumos ?? []) nombres.set(fila.id, fila.articulo);
+  for (const fila of subrecetasNombres ?? []) nombres.set(fila.id, fila.nombre);
+
+  return diffIngredientes(ingredientesAnterior, ingredientesActual, nombres);
+}
+
 export async function POST(req: Request) {
   const auth = req.headers.get("authorization");
   if (!process.env.GC_WEBHOOK_SECRET || auth !== `Bearer ${process.env.GC_WEBHOOK_SECRET}`) {
@@ -76,10 +142,25 @@ export async function POST(req: Request) {
   const verbo = ETIQUETA_ACCION[accion] ?? "cambió";
   const icono = ICONO_ACCION[accion];
 
+  // Detalle linea por linea de que cambio en los ingredientes (22/12/2026):
+  // si falla la consulta, no se corta el envio del correo -- se manda sin
+  // el detalle, igual que antes.
+  let detalleIngredientes: string[] = [];
+  try {
+    detalleIngredientes = await calcularDetalleIngredientes(tabla, body.entidad_id);
+  } catch {
+    detalleIngredientes = [];
+  }
+
   const asunto = `${icono ? icono + " " : ""}${etiquetaTabla} ${accion === "creacion" ? "nueva" : "modificada"}: ${entidad}`;
   const html = `
     <p>${icono ? `<span style="font-size:22px;">${icono}</span> ` : ""}<b>${usuario}</b> ${verbo} <b>${etiquetaTabla.toLowerCase()}</b>: <b>${entidad}</b>.</p>
     <p>${fechaTexto} (hora Colombia)</p>
+    ${
+      detalleIngredientes.length > 0
+        ? `<ul>${detalleIngredientes.map((linea) => `<li>${escaparHtml(linea)}</li>`).join("")}</ul>`
+        : ""
+    }
   `.trim();
 
   const resultado = await enviarCorreoGmail({
