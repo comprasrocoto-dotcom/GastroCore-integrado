@@ -44,6 +44,14 @@ const ETIQUETA_ACCION: Record<string, string> = {
   ficha_tecnica: "cambió la ficha técnica de",
 };
 
+// Icono segun el tipo de cambio, a pedido de Mariluz (22/12/2026): un chef
+// para los cambios de insumos (ingredientes) y un cuaderno para los cambios
+// de ficha tecnica. Creacion y edicion general no llevan icono.
+const ICONO_ACCION: Record<string, string> = {
+  ingredientes: "👨‍🍳",
+  ficha_tecnica: "📓",
+};
+
 export async function POST(req: Request) {
   const auth = req.headers.get("authorization");
   if (!process.env.GC_WEBHOOK_SECRET || auth !== `Bearer ${process.env.GC_WEBHOOK_SECRET}`) {
@@ -66,10 +74,11 @@ export async function POST(req: Request) {
 
   const etiquetaTabla = ETIQUETA_TABLA[tabla] ?? tabla;
   const verbo = ETIQUETA_ACCION[accion] ?? "cambió";
+  const icono = ICONO_ACCION[accion];
 
-  const asunto = `${etiquetaTabla} ${accion === "creacion" ? "nueva" : "modificada"}: ${entidad}`;
+  const asunto = `${icono ? icono + " " : ""}${etiquetaTabla} ${accion === "creacion" ? "nueva" : "modificada"}: ${entidad}`;
   const html = `
-    <p><b>${usuario}</b> ${verbo} <b>${etiquetaTabla.toLowerCase()}</b>: <b>${entidad}</b>.</p>
+    <p>${icono ? `<span style="font-size:22px;">${icono}</span> ` : ""}<b>${usuario}</b> ${verbo} <b>${etiquetaTabla.toLowerCase()}</b>: <b>${entidad}</b>.</p>
     <p>${fechaTexto} (hora Colombia)</p>
   `.trim();
 
