@@ -2906,3 +2906,51 @@ antes de este cambio.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+## Correo de aviso: iconos, detalle de ingredientes, y por qué casi nunca aparecía el icono (22/12)
+
+Mariluz pidió que el correo de aviso instantáneo (el que avisa cuando
+alguien más edita una Receta/Subreceta) se distinga con un icono según el
+tipo de cambio: un 👨‍🍳 (chef) cuando cambian los insumos, y un 📓
+(cuaderno) cuando cambia solo la ficha técnica.
+
+Al construirlo, se encontró que el icono casi nunca iba a aparecer: el
+formulario de edición (el que junta todo — nombre, rendimiento, ingredientes,
+ficha técnica — en un solo guardado) siempre registraba el cambio como
+"edición" genérica, sin importar qué se había modificado en realidad. Una
+revisión de todo el código (incluida toda su historia en git) confirmó que
+ningún otro lugar del sistema distinguía "edición general" de "solo cambié
+ingredientes" — por lo que el icono de chef casi nunca se iba a disparar.
+
+**Se corrigió primero esa base:** ahora, al guardar una edición, el sistema
+compara los datos de antes contra los de después y guarda la edición como
+"cambio de ingredientes" únicamente cuando lo que cambió fue la lista de
+ingredientes (se agregó/quitó un insumo, o cambió una cantidad) y ningún
+otro dato (nombre, rendimiento, familia, etc.) — si cambió algo más,
+sigue siendo "edición" general, igual que antes.
+**Archivos tocados:** `src/lib/data/comparar-ingredientes.ts` (nuevo),
+`src/app/(protegido)/recetas/actions.ts`,
+`src/app/(protegido)/subrecetas/actions.ts`.
+
+**Después, a partir de un caso real** (una edición de "SUB. EMPANADAS DE
+LOMO SALTADO" que sí había quitado un insumo, pero el correo llegó sin
+detalle ni icono — antes de que la corrección anterior estuviera lista),
+Mariluz pidió además que el correo diga explícitamente **qué** cambió: si
+se eliminó un insumo, si se le aumentó el gramaje, o si se cambió por otro.
+Ahora, cuando el aviso es de una Receta o Subreceta, el correo compara la
+versión que disparó el aviso contra la versión guardada justo antes, y
+agrega una lista con cada diferencia encontrada, por ejemplo:
+
+- quitó Cebolla (200 GR)
+- agregó Ajo (10 GR)
+- cambió la cantidad de Sal: 5 GR → 8 GR
+
+Si por algún motivo no se puede calcular el detalle (por ejemplo, un error
+de conexión), el correo se manda igual, solo que sin la lista — nunca se
+corta el aviso por esto.
+
+**Archivos tocados:** `src/lib/diff-ingredientes.ts` (nuevo),
+`src/app/api/webhooks/cambio-externo/route.ts`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
