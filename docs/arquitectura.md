@@ -2974,3 +2974,26 @@ el que esté visible en pantalla es el que encuentra la búsqueda.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+
+## Fabricaciones: descargar el Historial en Excel (26/12)
+
+Mariluz pidió poder descargar en Excel todo lo que se ve en el Historial de
+Fabricaciones, para tener la información completa en un archivo en vez de
+tener que copiarla a mano desde la pantalla.
+
+Se agregó un botón "Descargar Excel" junto a "+ Nueva fabricación", en la
+pantalla de Historial de Fabricaciones. Descarga un Excel con una fila por
+fabricación y las mismas columnas que ya se ven en pantalla (Fecha,
+Subreceta, Cantidad preparada, Responsable, Documento Hiopos, y Sede cuando
+corresponde), respetando los filtros (Desde, Hasta, Subreceta, Responsable,
+Documento Hiopos) y el interruptor "Ver todas las marcas juntas" que estén
+activos en ese momento — si Mariluz filtra antes de descargar, el Excel
+trae solo lo filtrado.
+
+**Archivos tocados:** `src/lib/excel/fabricaciones.ts` (nuevo),
+`src/app/(protegido)/fabricaciones/exportar/descargar/route.ts` (nuevo),
+`src/app/(protegido)/fabricaciones/page.tsx`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
