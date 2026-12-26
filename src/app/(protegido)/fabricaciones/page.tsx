@@ -36,9 +36,12 @@ const haceCuanto = (iso: string | null) => {
 
 /**
  * Historial de Fabricaciones (07/12) — reemplaza al "Registro de Recetas"
- * que corría en Apps Script/Google Sheets: mismos tres filtros (fecha,
- * subreceta, responsable) que tenía el sistema viejo. Es solo un registro
- * histórico, no afecta ningún stock — ver lib/data/fabricaciones.ts.
+ * que corría en Apps Script/Google Sheets: mismos filtros (fecha,
+ * subreceta, responsable) que tenía el sistema viejo, más uno nuevo (26/12,
+ * a pedido de Mariluz) para buscar por Documento Hiopos — útil para ubicar
+ * rápido una fabricación puntual cuando ya se conoce su número de
+ * documento. Es solo un registro histórico, no afecta ningún stock — ver
+ * lib/data/fabricaciones.ts.
  */
 export default async function FabricacionesPage({
   searchParams,
@@ -49,6 +52,7 @@ export default async function FabricacionesPage({
     hasta?: string;
     subreceta?: string;
     responsable?: string;
+    documento?: string;
     todas?: string;
   };
 }) {
@@ -85,6 +89,7 @@ export default async function FabricacionesPage({
       fechaHasta: searchParams.hasta,
       subreceta: searchParams.subreceta,
       responsable: searchParams.responsable,
+      documentoHiopos: searchParams.documento,
     }),
     listarEstadoRobotsFabricacion(),
     contarFabricacionesPendientesHiopos(sedeIds),
@@ -97,6 +102,7 @@ export default async function FabricacionesPage({
   if (searchParams.hasta) paramsBase.set("hasta", searchParams.hasta);
   if (searchParams.subreceta) paramsBase.set("subreceta", searchParams.subreceta);
   if (searchParams.responsable) paramsBase.set("responsable", searchParams.responsable);
+  if (searchParams.documento) paramsBase.set("documento", searchParams.documento);
   const paramsConTodas = new URLSearchParams(paramsBase);
   paramsConTodas.set("sede", sedeActiva.id);
   paramsConTodas.set("todas", "1");
@@ -237,6 +243,15 @@ export default async function FabricacionesPage({
             name="responsable"
             defaultValue={searchParams.responsable ?? ""}
             placeholder="Buscar por nombre..."
+            className="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs" style={{ color: "var(--muted)" }}>
+          Documento Hiopos
+          <input
+            name="documento"
+            defaultValue={searchParams.documento ?? ""}
+            placeholder="Buscar por documento..."
             className="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-[#1E3A5F]"
           />
         </label>
