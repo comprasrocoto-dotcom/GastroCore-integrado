@@ -2954,3 +2954,23 @@ corta el aviso por esto.
 
 No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
 ningún momento.
+
+
+## Fabricaciones: buscar por Documento Hiopos (26/12)
+
+Mariluz pidió poder ubicar rápido una fabricación puntual en el Historial de
+Fabricaciones cuando ya conoce su número de documento de Hiopos (por
+ejemplo "A17975"), en vez de tener que buscarla por subreceta y fecha.
+
+Se agregó un nuevo campo de búsqueda "Documento Hiopos" en la pantalla de
+Historial de Fabricaciones, junto a los filtros que ya existían (Desde,
+Hasta, Subreceta, Responsable). Busca sobre el mismo dato que se muestra en
+la columna "Documento Hiopos" de la tabla: el documento de Hiopos si el
+robot ya lo subió, o el número de Referencia ERP si todavía no se subió —
+el que esté visible en pantalla es el que encuentra la búsqueda.
+
+**Archivos tocados:** `src/lib/data/fabricaciones.ts`,
+`src/app/(protegido)/fabricaciones/page.tsx`.
+
+No se modificó ni se tocó el GastroCore viejo (`gastro-core.vercel.app`) en
+ningún momento.
