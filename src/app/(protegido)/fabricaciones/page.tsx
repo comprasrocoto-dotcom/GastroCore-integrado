@@ -40,8 +40,10 @@ const haceCuanto = (iso: string | null) => {
  * subreceta, responsable) que tenía el sistema viejo, más uno nuevo (26/12,
  * a pedido de Mariluz) para buscar por Documento Hiopos — útil para ubicar
  * rápido una fabricación puntual cuando ya se conoce su número de
- * documento. Es solo un registro histórico, no afecta ningún stock — ver
- * lib/data/fabricaciones.ts.
+ * documento. También tiene (26/12, a pedido de Mariluz) un botón para
+ * descargar en Excel lo que se ve en pantalla, respetando los mismos
+ * filtros — ver lib/excel/fabricaciones.ts. Es solo un registro histórico,
+ * no afecta ningún stock — ver lib/data/fabricaciones.ts.
  */
 export default async function FabricacionesPage({
   searchParams,
@@ -114,6 +116,13 @@ export default async function FabricacionesPage({
   const hrefEstadisticas = `/fabricaciones/estadisticas?${paramsSedeYTodas.toString()}`;
   const hrefVer = (id: string) => `/fabricaciones/${id}?${paramsSedeYTodas.toString()}`;
 
+  // (26/12, a pedido de Mariluz) Mismos filtros que ya están aplicados en
+  // pantalla, para que el Excel descargado traiga exactamente lo que se ve.
+  const paramsDescarga = new URLSearchParams(paramsBase);
+  paramsDescarga.set("sede", sedeActiva.id);
+  if (verTodas) paramsDescarga.set("todas", "1");
+  const urlDescarga = `/fabricaciones/exportar/descargar?${paramsDescarga.toString()}`;
+
   const robotsActivos = robotsFabricacion.filter((r) => r.activo);
 
   return (
@@ -127,9 +136,14 @@ export default async function FabricacionesPage({
             ingrediente.
           </p>
         </div>
-        <Link href={`/fabricaciones/nueva?sede=${sedeActiva.id}`} className="fab-btn-nueva">
-          + Nueva fabricación
-        </Link>
+        <div className="flex items-center gap-2">
+          <a href={urlDescarga} className="btn-secondary">
+            Descargar Excel
+          </a>
+          <Link href={`/fabricaciones/nueva?sede=${sedeActiva.id}`} className="fab-btn-nueva">
+            + Nueva fabricación
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
