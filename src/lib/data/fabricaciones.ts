@@ -319,7 +319,13 @@ export type FilaFabricacion = {
  */
 export async function listarFabricaciones(
   sedeIds: string[],
-  filtros?: { fechaDesde?: string; fechaHasta?: string; subreceta?: string; responsable?: string }
+  filtros?: {
+    fechaDesde?: string;
+    fechaHasta?: string;
+    subreceta?: string;
+    responsable?: string;
+    documentoHiopos?: string;
+  }
 ): Promise<FilaFabricacion[]> {
   const supabase = createClient();
   let query = supabase
@@ -347,6 +353,7 @@ export async function listarFabricaciones(
 
   const qSubreceta = filtros?.subreceta?.trim().toLowerCase();
   const qResponsable = filtros?.responsable?.trim().toLowerCase();
+  const qDocumento = filtros?.documentoHiopos?.trim().toLowerCase();
 
   return data
     .map((fila) => {
@@ -370,7 +377,15 @@ export async function listarFabricaciones(
       };
     })
     .filter((f) => (qSubreceta ? f.subreceta_nombre.toLowerCase().includes(qSubreceta) : true))
-    .filter((f) => (qResponsable ? f.responsable_nombre.toLowerCase().includes(qResponsable) : true));
+    .filter((f) => (qResponsable ? f.responsable_nombre.toLowerCase().includes(qResponsable) : true))
+    .filter((f) =>
+      // Busca en el mismo dato que se muestra en la columna "Documento
+      // Hiopos" de la tabla (26/12, a pedido de Mariluz): el documento de
+      // Hiopos si ya se subió, o el número ERP si todavía no.
+      qDocumento
+        ? `${f.hiopos_documento ?? ""} ${f.numero_erp ?? ""}`.toLowerCase().includes(qDocumento)
+        : true
+    );
 }
 
 /**
